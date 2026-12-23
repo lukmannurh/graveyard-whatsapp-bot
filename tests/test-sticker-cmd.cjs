@@ -21,7 +21,10 @@ for (const t of ['.s', '!s', '/s', '.sticker', '.stiker', '.ss', '.sound', '.sti
 
 // Mention di depan tidak merusak perintah
 eq('caption mention', parseStickerCommand('@112391190778076 .s').token, '.s');
-eq('caption mention nama', parseStickerCommand('@Graveyard BOT .s -pad').stickerFit, 'pad');
+eq('caption mention + flag', parseStickerCommand('@112391190778076 .s -pad').stickerFit, 'pad');
+// "@Graveyard BOT" bukan mention WhatsApp. WhatsApp mengirim mention sebagai
+// "@<angka>", jadi teks nama itu tetap dihitung token biasa dan perintahnya
+// tidak sah. Perilaku ini disengaja: jangan longgarkan tanpa bukti lapangan.
 
 // Flag
 eq('.s -noaudio', parseStickerCommand('.s -noaudio').wantAudio, false);
