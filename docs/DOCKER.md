@@ -164,3 +164,47 @@ yang hanya mengikat `127.0.0.1` tidak terjangkau. Ubah bind router ke
 `0.0.0.0`, atau isi `ROUTER_ENDPOINT` dengan alamat LAN.
 
 Berkas ini belum diuji di macOS atau Windows.
+
+## Fitur Hermes dan Google di dalam container
+
+Image sengaja tidak memuat Hermes CLI dan kredensial Google. Dua fitur itu mati
+rapi, dan `--self-test` mencantumkannya di `missingOptional`.
+
+Kalau fitur itu perlu hidup di dalam container, pasang alatnya di host lalu
+tambahkan mount dan variabel. Contoh untuk compose:
+
+```yaml
+    volumes:
+      - ./data:/data
+      - ./auth-state:/auth
+      - /home/agentuser/.hermes:/hermes:ro
+      - /home/agentuser/.hermes/hermes-agent/venv:/hermes-venv:ro
+    environment:
+      HERMES_HOME: /hermes
+      WA_HERMES_BIN: /hermes-venv/bin/hermes
+      WA_GAPI_SCRIPT: /hermes/skills/productivity/google-workspace/scripts/google_api.py
+```
+
+Kredensial Google tetap di host dan dibaca dari `HERMES_HOME`. Berkas bertanda
+rahasia harus mode 600 dan terbaca uid container.
+
+Cek hasilnya:
+
+```bash
+docker compose exec bot node index.js --self-test
+```
+
+`missingOptional` harus kosong.
+
+## Ringkasan skor kelayakan (23 Des 2026)
+
+- Docker Linux x86_64: **9/10**. Build, `--self-test`, uji murni 13/13,
+  uji penuh, ffmpeg nyata, kode pairing, SIGTERM rapi, healthcheck, penjaga
+  unhealthy, uid host — semua dijalankan nyata.
+- Docker arm64: **9/10** untuk build dan pemeriksaan mandiri, teruji di CI
+  lewat emulasi. Fitur media belum diuji di arm64.
+- Docker macOS/Windows: **5/10**. Compose Desktop tersedia. Belum diuji.
+- Linux tanpa Docker: **8/10**. `scripts/install.sh` diuji di alpine bersih
+  dalam container; berjalan dan mencetak langkah berikutnya. Salah satu
+  peringatan yang muncul: ffmpeg dan yt-dlp tidak ada, dan itu benar diuji
+  terhadap lingkungan bersih.
