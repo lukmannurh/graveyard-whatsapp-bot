@@ -1,19 +1,16 @@
 # WhatsApp Bot (Graveyard BOT)
 
-Bot WhatsApp pribadi untuk satu nomor. Dibangun dengan Node.js 22 dan Baileys 7.
-Berjalan sebagai layanan pm2 di VPS, menyimpan riwayat pesan di SQLite, dan
-memakai Hermes Agent sebagai mesin jawab untuk pertanyaan.
+Bot WhatsApp pribadi untuk satu nomor. Node.js 22 dan Baileys 7. Berjalan
+sebagai layanan pm2 di VPS, menyimpan riwayat pesan di SQLite, dan memakai
+Hermes Agent sebagai mesin jawab.
 
-Repo ini menggantikan `graveyard-bot` lama. Riwayat lama disimpan di branch
-`legacy-2025`.
+Repo: https://github.com/lukmannurh/graveyard-whatsapp-bot
 
-## Repo
-
-https://github.com/lukmannurh/graveyard-whatsapp-bot
+Riwayat bot versi lama ada di branch `legacy-2025`.
 
 ## Fitur
 
-Perintah publik (siapa saja di grup boleh pakai):
+Perintah publik. Siapa saja di grup boleh pakai:
 
 - `.menu` / `.help` — daftar perintah.
 - `.dl <link>` — unduh TikTok, Instagram Reels, Facebook, YouTube, X/Twitter.
@@ -21,26 +18,146 @@ Perintah publik (siapa saja di grup boleh pakai):
 - `.split` — potong video jadi bagian 90 detik untuk story. Bisa `.split 30`
   atau `.split 90 <link>`.
 - `.s` / `.sticker` — ubah foto atau video jadi stiker. Video dipotong 10 detik
-  dan dikompres otomatis. Foto dipotong ke kotak 1:1 mengikuti subjek; pakai
+  dan dikompres otomatis. Foto dipotong ke kotak 1:1 mengikuti subjek. Pakai
   `-pad` untuk bingkai utuh, `-noaudio` untuk stiker diam.
 - `.s` dengan voice note — suara voice note ditempel ke stiker.
 
-Fitur khusus master (nomor pemilik):
+Fitur khusus master:
 
-- Jawaban AI di grup. Anggota lain tidak memicu AI, hanya perintah publik.
+- Jawaban AI di grup. Anggota lain tidak memicu AI.
 - `.status` / `.health` — status proses, ukuran direktori, kesehatan layanan.
-- Jawaban AI memakai Hermes Agent, aturan bahasa, dan pengecekan tautan.
 
 Fitur latar:
 
-- Antrean jawaban maksimal 4 permintaan bersamaan, sisanya menunggu.
-- Dedupe pertanyaan dalam 60 detik supaya bot tidak menjawab dua kali.
-- Validasi tautan sebelum dikirim: yang pasti mati (404, 410, DNS gagal)
-  dibuang, maksimal 6 tautan per balasan.
+- Antrean jawaban maksimal 4 permintaan bersamaan.
+- Dedupe pertanyaan dalam 60 detik.
+- Validasi tautan: yang pasti mati (404, 410, DNS gagal) dibuang, maksimal 6
+  tautan per balasan.
 - Baca dokumen PDF dan DOCX sampai 8.000 karakter untuk konteks jawaban.
 - Riwayat pesan di `~/wa-data/messages.db` dengan indeks untuk pencarian.
 - Cache gambar dan video supaya pertanyaan lanjutan tetap punya konteks.
 - Pemotongan balasan panjang di batas baris, tanpa memutus tautan.
+
+## Di mana bot bisa jalan
+
+Jawaban singkat: bot jalan di mana saja ada Node.js, Python, ffmpeg, dan
+WhatsApp bisa terhubung. Yang sudah terbukti hanya satu tempat: VPS Linux
+dengan systemd. Sisanya masuk akal secara teknis, tetapi belum saya uji.
+
+### 1. VPS Linux — ini yang dipakai sekarang
+
+Status: terbukti. Bot berjalan 24 jam di sini.
+
+- Ubuntu atau Debian, kernel 6.8, 2 vCPU, RAM 7,6 GB, sisa disk 19 GB.
+- WhatsApp tetap online karena mesin hidup terus dan tidak tidur.
+- Proses dijaga pm2. Mesin reboot, bot naik lagi.
+
+Ini pilihan yang benar untuk bot yang harus selalu siaga.
+
+### 2. PC atau laptop Linux, termasuk WSL di Windows
+
+Status: belum diuji, tetapi syaratnya sama.
+
+Bot akan jalan. Masalahnya bukan teknis, tetapi kebiasaan: laptop tidur,
+koneksi putus, sesi WhatsApp ikut turun. Bot mati saat terminal ditutup,
+kecuali dijalankan lewat `systemd`, `tmux`, atau `screen`.
+
+Pakai opsi ini untuk uji coba, bukan untuk produksi.
+
+### 3. macOS
+
+Status: belum diuji. Secara teori jalan: Node, Python, dan ffmpeg tersedia
+lewat Homebrew. Tidak ada bagian kode yang khusus Linux.
+
+Jangan anggap ini didukung sebelum dicoba.
+
+### 4. Windows asli, tanpa WSL
+
+Status: belum diuji dan kemungkinan bermasalah. Kode memakai path gaya Unix
+(`/home/agentuser/...`) dan perintah shell. Jalur yang wajar adalah WSL.
+
+### 5. Docker
+
+Status: tidak ada. Repo ini tidak menyertakan Dockerfile atau compose. Kalau
+dibutuhkan, itu pekerjaan tambahan, bukan fitur yang sudah ada.
+
+### 6. Raspberry Pi atau mesin kecil
+
+Status: belum diuji. Baileys dan sharp berjalan di ARM, tetapi kompresi video
+lewat ffmpeg berat untuk CPU kecil. RAM 1 GB kemungkinan tidak cukup saat
+memproses video.
+
+### Apakah butuh OpenClaw?
+
+Tidak. Bot ini tidak memakai OpenClaw. Mesin jawabnya Hermes Agent, dipanggil
+lewat CLI `hermes`. Tidak ada ketergantungan pada alat lain.
+
+### Apakah butuh Hermes?
+
+Untuk jawaban AI: ya. Untuk perintah publik: tidak.
+
+Yang tetap jalan tanpa Hermes:
+
+- `.menu`, `.help`, `.dl`, `.split`, `.s`.
+- Stiker, unduhan, potong video, baca dokumen.
+
+Yang mati tanpa Hermes:
+
+- Jawaban AI di grup dan di DM.
+- Ringkasan tautan dan pencarian web untuk jawaban.
+
+Syarat sisi Hermes:
+
+- CLI `hermes` di `~/.local/bin/hermes`.
+- Endpoint router model di `127.0.0.1:20128/v1` dengan `ROUTER_API_KEY` terisi.
+  Repo ini memakai 9Router. Router lain yang berbicara protokol OpenAI juga
+  bisa, selama `ROUTER_MODEL` dan `ROUTER_API_KEY` diisi.
+
+## Yang wajib ada
+
+Wajib. Tanpa ini bot tidak lengkap:
+
+- Node.js 22 atau lebih baru. Baileys 7 menuntut Node modern.
+- WhatsApp aktif untuk nomor bot. Login lewat QR di terminal, atau pairing code.
+  Hasil login disimpan di `auth-state/`.
+- `ffmpeg` dan `ffprobe` untuk stiker video, kompresi, dan `.split`.
+- Python 3.12 dengan `yt-dlp` untuk `.dl`, dan `ddgs` untuk pencarian web.
+- `pdftotext` dari paket `poppler-utils` untuk membaca PDF.
+- `sharp` dan `better-sqlite3` terpasang lewat `npm install`. Keduanya modul
+  native, jadi butuh build tools saat instalasi.
+
+Opsional:
+
+- Hermes Agent dan router model, untuk fitur AI.
+- `pm2` atau `systemd` untuk menjaga proses tetap hidup.
+- Token worker Luke, kalau fitur itu dipakai.
+
+## Path absolut yang harus disesuaikan
+
+Kode ini ditulis untuk satu mesin, dengan pengguna `agentuser`. Ada 17 path
+absolut unik di `index.js`. Contoh:
+
+- `/home/agentuser/.local/bin/hermes` — CLI Hermes.
+- `/home/agentuser/web-tools-venv/bin/python3` — venv untuk `yt-dlp` dan `ddgs`.
+- `/home/agentuser/.hermes/hermes-agent/venv/bin/python` — venv Hermes.
+- `/home/agentuser/wa-data/messages.db` — basis data pesan.
+- `/home/agentuser/wa-data/media`, `viewonce-pending`, `bridge-cmd` — berkas kerja.
+- `/home/agentuser/scripts/gdrive-media-folder.py` — pencadangan media ke Drive.
+- `/home/agentuser/.hermes/.env` — dibaca untuk sebagian kunci rahasia.
+- `/home/agentuser/.hermes/cache/wa-hermes-sessions.json` — peta sesi Hermes.
+- `/home/agentuser/.hermes/cache/scratch/sticker` — berkas kerja stiker.
+- `/home/agentuser/AI-Workspace/Hermes-Agent/.hermes/bin/hermes` — CLI cadangan.
+
+Kalau nama pengguna lain, ubah path itu. Cari semuanya dengan:
+
+```bash
+grep -oE "/home/agentuser/[A-Za-z0-9_./-]+" index.js | sort -u
+```
+
+Berkas `.env` menampung rahasia, bukan path. Kunci yang dibaca:
+`ROUTER_API_KEY`, `ROUTER_MODEL`, `WA_HERMES_MODEL`, `LUKE_WORKER1_TOKEN`,
+`LUKE_WORKER3_TOKEN`, `FFMPEG_BIN`, `FFPROBE_BIN`, `STICKER_TMP_DIR`,
+`STICKER_VERSION`, `ARCHIVE_STICKER`, `WA_PAIRING_DISABLED`, `LOG_LEVEL`.
 
 ## Struktur berkas
 
@@ -67,34 +184,58 @@ pasang-*.py              skrip patch ack, guard, dan observasi
 ## Pasang
 
 ```bash
+git clone https://github.com/lukmannurh/graveyard-whatsapp-bot.git
+cd graveyard-whatsapp-bot
 npm install
-cp .env.example .env      # isi ROUTER_API_KEY dan LUKE_WORKER3_TOKEN
+cp .env.example .env      # isi ROUTER_API_KEY, sesuaikan sisanya
 node index.js             # atau: pm2 start index.js --name wa-bridge
 ```
 
-Python dipakai untuk pengunduh dan pembaca dokumen. Kedua skrip memanggil
-interpreter dari venv terpisah, bukan python sistem:
+Venv Python terpisah. Jangan pakai python sistem:
 
 ```bash
-/home/agentuser/web-tools-venv/bin/python3 -m pip install yt-dlp ddgs
+python3 -m venv ~/web-tools-venv
+~/web-tools-venv/bin/python3 -m pip install yt-dlp ddgs
 ```
 
-Prasyarat lain:
+Jalan pertama meminta login. Scan QR yang muncul di terminal dengan WhatsApp di
+ponsel. Setelah itu `auth-state/` terisi dan bot tidak minta QR lagi, kecuali
+sesi dicabut.
 
-- Node.js 22 atau lebih baru.
-- `pdftotext` dari paket poppler-utils untuk membaca PDF.
-- Hermes Agent dan endpoint router lokal untuk fitur jawaban AI. Tanpa itu,
-  perintah publik tetap jalan, jawaban AI mati.
+Menjaga proses tetap hidup:
+
+```bash
+pm2 start index.js --name wa-bridge
+pm2 save
+pm2 startup            # ikuti perintah yang dicetak
+```
 
 ## Keamanan
 
-- `auth-state/` berisi kredensial sesi WhatsApp. Tidak pernah masuk repo.
-- `.env` berisi token. Tidak pernah masuk repo.
-- Jangan bagikan isi `auth-state/`. Siapa pun yang memilikinya bisa memakai
-  nomor ini.
+- `auth-state/` berisi kredensial sesi WhatsApp. Siapa pun yang memilikinya bisa
+  memakai nomor ini. Jangan masuk repo, jangan dibagikan.
+- `.env` berisi token. Jangan masuk repo.
+- Hanya satu proses yang boleh memakai satu `auth-state/`. Dua proses dengan
+  sesi sama akan saling memutus.
+- Repo ini publik. Jangan tambahkan nomor pribadi, token, atau tangkapan layar
+  percakapan.
+
+## Batasan yang belum diuji
+
+Supaya tidak ada klaim berlebih:
+
+- macOS, Windows asli, Docker, dan Raspberry Pi belum dicoba.
+- Voice note masuk tidak dibaca sebagai perintah.
+- Dokumen, gambar, dan video sudah diuji lewat skrip, belum lewat kiriman nyata
+  dalam jumlah banyak.
+- Biaya dan kuota bergantung penyedia model, bukan bot.
 
 ## Catatan
 
 - Bot tidak menjawab obrolan biasa di grup. Hanya perintah, dan AI hanya untuk
   master.
 - Hasil unduhan dan stiker dikirim lewat DM supaya grup tidak penuh.
+
+## Lisensi
+
+ISC.
