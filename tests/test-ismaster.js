@@ -1,7 +1,7 @@
 // Uji unit logika isMaster() baru tanpa menyalakan bridge.
 // Fungsi diambil langsung dari index.js supaya yang diuji = kode produksi.
 const fs = require('fs');
-const src = fs.readFileSync(__dirname + '/index.js', 'utf8');
+const src = fs.readFileSync(__dirname + '/../index.js', 'utf8');
 const grab = (re) => {
   const m = src.match(re);
   if (!m) throw new Error('pola tidak ketemu: ' + re);

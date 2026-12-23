@@ -4,9 +4,9 @@ const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const { prepareWAMessageMedia } = require('@whiskeysockets/baileys');
-const { makeSticker, stickerPayload } = require('./sticker');
-const { toOpusOgg } = require('./sound-sticker');
-const { MAX_SECONDS } = require('./sticker');
+const { makeSticker, stickerPayload } = require('../src/sticker');
+const { toOpusOgg } = require('../src/sound-sticker');
+const { MAX_SECONDS } = require('../src/sticker');
 
 const TMP = '/tmp/img-audio';
 fs.mkdirSync(TMP, { recursive: true });

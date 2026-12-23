@@ -6,7 +6,7 @@
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
-const { makeSticker, MAX_ANIM_BYTES } = require('./sticker');
+const { makeSticker, MAX_ANIM_BYTES } = require('../src/sticker');
 
 const TMP = '/tmp/sticker-limit';
 fs.mkdirSync(TMP, { recursive: true });

@@ -4,7 +4,7 @@
  * pesan yang membawa 134 -> 1 -> 26 (stiker) -> 26 (audio).
  */
 const fs = require('fs');
-const ss = require('./sound-sticker');
+const ss = require('../src/sound-sticker');
 const { proto } = require('@whiskeysockets/baileys');
 
 ss.installEncodePatch(null);
@@ -39,6 +39,10 @@ const factory = new Function(
   };
 
   const sendSoundSticker = factory(prepareWAMessageMedia, generateWAMessageFromContent, generateMessageIDV2, noopLog);
+
+  for (const f of ['/tmp/sndt/anim.webp', '/tmp/sndt/out.ogg']) {
+    if (!fs.existsSync(f)) { console.log('SKIP: fixture tidak ada — ' + f); return; }
+  }
 
   const sticker = fs.readFileSync('/tmp/sndt/anim.webp');
   const ogg = fs.readFileSync('/tmp/sndt/out.ogg');

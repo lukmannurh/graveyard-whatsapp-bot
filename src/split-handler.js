@@ -19,7 +19,7 @@ const fs = require('fs');
 const path = require('path');
 
 const PY_BIN = '/home/agentuser/web-tools-venv/bin/python3';
-const DOWNLOADER_PY = path.join(__dirname, 'downloader.py');
+const DOWNLOADER_PY = path.join(__dirname, 'python', 'downloader.py');
 const SCRATCH_DIR = '/home/agentuser/wa-data/tmp_media';
 const DL_TIMEOUT_MS = 180 * 1000;
 const URL_RE = /https?:\/\/\S+/i;

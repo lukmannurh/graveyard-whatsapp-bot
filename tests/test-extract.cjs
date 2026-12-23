@@ -6,7 +6,7 @@
  * Plus: gema prompt harus ditolak, keluaran kosong harus null.
  */
 const fs = require('fs');
-const src = fs.readFileSync(__dirname + '/index.js', 'utf8');
+const src = fs.readFileSync(__dirname + '/../index.js', 'utf8');
 
 const grabFn = (name) => {
   const start = src.indexOf(`function ${name}(`);

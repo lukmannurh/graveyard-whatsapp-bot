@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const sharp = require('sharp');
-const { makeSticker } = require('./sticker');
+const { makeSticker } = require('../src/sticker');
 
 const TMP = '/tmp/gif-check';
 fs.mkdirSync(TMP, { recursive: true });

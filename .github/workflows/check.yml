@@ -1,0 +1,19 @@
+name: check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  sintaks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Cek sintaks semua berkas JS
+        run: |
+          node --check index.js
+          for f in src/*.js src/*.cjs tests/*.cjs tests/*.js; do node --check "$f"; done

@@ -8,7 +8,7 @@
  * sesuai layout yang dipakai klien WhatsApp.
  */
 const assert = require('assert');
-const ss = require('./sound-sticker');
+const ss = require('../src/sound-sticker');
 const { proto } = require('@whiskeysockets/baileys');
 
 ss.installEncodePatch(null);

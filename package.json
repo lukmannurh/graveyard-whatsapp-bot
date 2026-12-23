@@ -4,10 +4,18 @@
   "description": "Bot WhatsApp pribadi: unduh media, stiker, potong video, dan jawaban AI lewat Hermes.",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "postinstall": "python3 pasang-ack-status.py && python3 pasang-ack-status-decrypt.py && python3 pasang-guard-stream.py && python3 pasang-observasi-status.py || node -e \"console.error('PERINGATAN: patch Baileys GAGAL. Churn 50 menit dan pesan tertahan akan kembali. Jalankan: python3 pasang-ack-status.py && python3 pasang-ack-status-decrypt.py && python3 pasang-guard-stream.py && python3 pasang-observasi-status.py'); process.exit(0)\""
+    "test": "node tests/run.js",
+    "postinstall": "python3 scripts/pasang-ack-status.py && python3 scripts/pasang-ack-status-decrypt.py && python3 scripts/pasang-guard-stream.py && python3 scripts/pasang-observasi-status.py || node -e \"console.error('PERINGATAN: patch Baileys GAGAL. Churn 50 menit dan pesan tertahan akan kembali. Jalankan: python3 scripts/pasang-ack-status.py && python3 scripts/pasang-ack-status-decrypt.py && python3 scripts/pasang-guard-stream.py && python3 scripts/pasang-observasi-status.py'); process.exit(0)\"",
+    "start": "node index.js",
+    "check": "node --check index.js"
   },
-  "keywords": ["whatsapp", "baileys", "bot", "sticker", "downloader"],
+  "keywords": [
+    "whatsapp",
+    "baileys",
+    "bot",
+    "sticker",
+    "downloader"
+  ],
   "author": "Lukman Nurhakim",
   "license": "ISC",
   "dependencies": {
@@ -18,5 +26,8 @@
     "qrcode-terminal": "^0.12.0",
     "youtube-transcript": "^1.3.1",
     "sharp": "^0.35.5"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }

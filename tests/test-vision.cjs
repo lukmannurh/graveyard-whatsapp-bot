@@ -1,4 +1,10 @@
 'use strict';
+
+// Uji ini memanggil Hermes CLI dan model. Bukan uji unit.
+if (!process.env.RUN_LIVE) {
+  console.log('SKIP: butuh model dan jaringan, jalankan dengan RUN_LIVE=1');
+  process.exit(0);
+}
 /**
  * Uji jalur vision nyata: gambar berisi teks -> Hermes CLI dengan --image
  * harus mengembalikan deskripsi, BUKAN gema prompt.
@@ -10,7 +16,7 @@ const fs = require('fs');
 const path = require('path');
 const { execFileSync, execFile } = require('child_process');
 
-const src = fs.readFileSync(__dirname + '/index.js', 'utf8');
+const src = fs.readFileSync(__dirname + '/../index.js', 'utf8');
 const grabFn = (name) => {
   const start = src.indexOf(`function ${name}(`);
   if (start === -1) throw new Error(`fungsi ${name} tidak ada`);

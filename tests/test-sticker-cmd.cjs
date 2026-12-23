@@ -7,13 +7,13 @@
  * parsing dengan penanda, jadi yang diuji benar-benar regex + aturan token.
  */
 const fs = require('fs');
-const src = fs.readFileSync(__dirname + '/index.js', 'utf8');
+const src = fs.readFileSync(__dirname + '/../index.js', 'utf8');
 
-const block = [
-  src.match(/const STICKER_CMD_RE = .*;/)[0],
-  src.match(/const NO_AUDIO_RE = .*;/)[0],
-  src.match(/const STICKER_PAD_RE = .*;/)[0],
-].join('\n');
+// Ambil SEMUA konstanta regex satu baris dari index.js. Dulu daftarnya ditulis
+// tangan, dan uji ini diam-diam rusak saat SINGLE_VERSION_RE ditambahkan:
+// ReferenceError ditelan try/catch, hasilnya undefined, bukan gagal jelas.
+const block = (src.match(/^const [A-Z][A-Z0-9_]*_RE = .*;$/gm) || []).join('\n');
+if (!block.includes('STICKER_CMD_RE')) throw new Error('konstanta regex tidak ditemukan di index.js');
 
 const head = 'async function tryHandleStickerCommand({ sock, msg, text, chatId, groupChat, senderJid, logger }) {';
 const start = src.indexOf(head);

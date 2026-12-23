@@ -162,24 +162,43 @@ Berkas `.env` menampung rahasia, bukan path. Kunci yang dibaca:
 ## Struktur berkas
 
 ```
-index.js                 inti bot: koneksi, router pesan, AI, antrean
-menu.js                  teks menu
-menu-download-handler.js .menu, .help, .dl
-split-handler.js         .split
-sticker.js               .s untuk gambar dan video
-sound-sticker.js         stiker dengan audio voice note
-downloader.py            pengunduh berbasis yt-dlp
-doc-text.py              ekstrak teks PDF dan DOCX
-web_tools.py             pencarian web untuk jawaban AI
-link-utils.js            validasi dan pembersihan tautan
-media-naming.js          penamaan berkas media
-media-verify.js          cek berkas media sebelum dikirim
-memory-utils.js          ringkasan konteks percakapan
-sports-utils.js          data pertandingan
-countdown-ticker.js      hitung mundur acara
-group-rename.js          ubah nama grup
-pasang-*.py              skrip patch ack, guard, dan observasi
+index.js                 titik masuk. pm2 dan systemd memanggil berkas ini
+package.json             dependensi, skrip mulai, skrip uji
+src/
+  menu.js                teks menu
+  menu-download-handler.js  .menu, .help, .dl
+  split-handler.js       .split
+  sticker.js             .s untuk gambar dan video
+  sound-sticker.js       stiker dengan audio voice note
+  group-rename.js        ubah nama grup
+  link-utils.js          validasi dan pembersihan tautan
+  media-naming.js        penamaan berkas media
+  media-verify.js        cek berkas media sebelum dikirim
+  memory-utils.js        ringkasan konteks percakapan
+  sports-utils.js        data pertandingan
+  countdown-ticker.js    hitung mundur acara
+  backtest-prediction.js uji model prediksi
+  webp-duration.cjs      baca durasi animasi WebP
+  python/
+    downloader.py        pengunduh berbasis yt-dlp
+    doc-text.py          ekstrak teks PDF dan DOCX
+    web_tools.py         pencarian web untuk jawaban AI
+scripts/
+  pasang-*.py            patch Baileys: ack, guard stream, observasi status
+tests/
+  run.js                 pemanggil uji
+  test-*.cjs, test-*.js  uji per fitur
 ```
+
+Aturan singkat:
+
+- `index.js` tetap di akar. Ini disengaja. Perubahan path titik masuk berarti
+  pm2 dan unit systemd harus ikut diubah, dan itu menambah risiko saat deploy.
+- Semua modul fitur ada di `src/`. Tidak ada berkas fitur di akar.
+- Semua skrip Python ada di `src/python/`. Kode memanggil lewat
+  `path.join(__dirname, 'python', ...)`, jadi foldernya boleh dipindah bersama
+  `index.js` tanpa mengubah isi kode lagi.
+- Uji tidak pernah ditaruh di akar dan tidak pernah ikut proses produksi.
 
 ## Pasang
 
@@ -209,6 +228,16 @@ pm2 start index.js --name wa-bridge
 pm2 save
 pm2 startup            # ikuti perintah yang dicetak
 ```
+
+## Uji
+
+```bash
+npm test                 # sama dengan: node tests/run.js
+node tests/run.js crop   # hanya berkas yang namanya memuat "crop"
+```
+
+Sebagian uji memanggil ffmpeg atau jaringan. Uji seperti itu bisa gagal di mesin
+tanpa ffmpeg, dan itu bukan cacat kode.
 
 ## Keamanan
 

@@ -12,8 +12,8 @@ const { execFile } = require('child_process');
 const { promisify } = require('util');
 const run = promisify(execFile);
 
-const ss = require('./sound-sticker');
-const { makeSticker } = require('./sticker');
+const ss = require('../src/sound-sticker');
+const { makeSticker } = require('../src/sticker');
 const { proto, prepareWAMessageMedia, generateWAMessageFromContent, generateMessageIDV2 } = require('@whiskeysockets/baileys');
 
 ss.installEncodePatch(null);

@@ -1,3 +1,4 @@
+const path = require('path');
 /**
  * sports-utils.js — jawaban pertandingan SEPAK BOLA secara DETERMINISTIK.
  *
@@ -13,7 +14,7 @@ const { execFile } = require('child_process');
 const { AsyncLocalStorage } = require('async_hooks');
 const footballLogger = require('pino')({ level: 'info' });
 const WEB_TOOLS_PY = '/home/agentuser/web-tools-venv/bin/python3';
-const WEB_TOOLS_JS = '/home/agentuser/wa-bridge/web_tools.py';
+const WEB_TOOLS_JS = path.join(__dirname, 'python', 'web_tools.py');
 const SCORE_UNAVAILABLE = 'Data skor belum berhasil ditarik dari penyedia resmi (FotMob/FlashScore/ESPN). Coba lagi sebentar lagi.';
 const UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
 const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;

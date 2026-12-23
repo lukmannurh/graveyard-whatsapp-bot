@@ -31,9 +31,9 @@ const pino = require('pino');
 const path = require('path');
 const fs = require('fs');
 const { execFile, execSync } = require('child_process');
-const { extractUrls, findUrlInRows, buildLinkContext } = require('./link-utils')
-const { tryHandleMenuDownloadCommand } = require('./menu-download-handler');;
-const { tryHandleSplitCommand } = require('./split-handler');
+const { extractUrls, findUrlInRows, buildLinkContext } = require('./src/link-utils')
+const { tryHandleMenuDownloadCommand } = require('./src/menu-download-handler');;
+const { tryHandleSplitCommand } = require('./src/split-handler');
 const splitFromMeSeen = new Map(); // dedupe per msgId
 // Dedupe berbasis ISI: history-sync replay mengirim ulang video yang SAMA dengan msgId BERBEDA.
 // Fingerprint = fileLength + mediaKey + caption → identik = perintah yang sama, jangan diproses ulang.
@@ -126,10 +126,10 @@ function splitAlreadyHandled(fp) {
   splitBusy = true;
   return null;
 }
-const { tryAnswerFootball, tryAnswerFootballWithMeta, isPredictionQuery, buildPredictionContext } = require('./sports-utils');
-const { buildMediaName, extFromMime, markRevoked, unwrapViewOnce, unwrapMessage, mediaNode, isViewOnceMedia, deepFindMedia } = require('./media-naming');
+const { tryAnswerFootball, tryAnswerFootballWithMeta, isPredictionQuery, buildPredictionContext } = require('./src/sports-utils');
+const { buildMediaName, extFromMime, markRevoked, unwrapViewOnce, unwrapMessage, mediaNode, isViewOnceMedia, deepFindMedia } = require('./src/media-naming');
 const sharp = require('sharp');
-const { makeSticker, imageToStickerScaled, videoToSticker, stickerPayload, StickerError, MAX_SECONDS: STICKER_SECONDS } = require('./sticker');
+const { makeSticker, imageToStickerScaled, videoToSticker, stickerPayload, StickerError, MAX_SECONDS: STICKER_SECONDS } = require('./src/sticker');
 const {
   installEncodePatch,
   installDecodePatch,
@@ -138,11 +138,11 @@ const {
   probeDuration,
   hasAudioStream,
   SoundStickerError,
-} = require('./sound-sticker');
-const { scheduleKickoffTicker, resumeTickers } = require('./countdown-ticker');
-const { startGroupRenameScheduler, renameTargetGroups } = require('./group-rename');
-const { MEDIA_QUESTION_RE, VERIFY_INTENT_RE, mediaGroundedSearch, mediaVerifyBlock } = require('./media-verify');
-const { coreMemorySummary, memoryPaths, wantsTelegramMemory, ensureRealms } = require('./memory-utils');
+} = require('./src/sound-sticker');
+const { scheduleKickoffTicker, resumeTickers } = require('./src/countdown-ticker');
+const { startGroupRenameScheduler, renameTargetGroups } = require('./src/group-rename');
+const { MEDIA_QUESTION_RE, VERIFY_INTENT_RE, mediaGroundedSearch, mediaVerifyBlock } = require('./src/media-verify');
+const { coreMemorySummary, memoryPaths, wantsTelegramMemory, ensureRealms } = require('./src/memory-utils');
 ensureRealms();
 const Database = require('better-sqlite3');
 
@@ -342,7 +342,7 @@ async function preSearchCore(text) {
   try {
     const pyResult = await new Promise((resolve) => {
       execFile('/home/agentuser/web-tools-venv/bin/python3', [
-        '/home/agentuser/wa-bridge/web_tools.py', 'search', keywords, '5'
+        path.join(__dirname, 'src', 'python', 'web_tools.py'), 'search', keywords, '5'
       ], { timeout: 20000 }, (err, stdout) => {
         resolve(err ? '' : stdout);
       });
@@ -378,7 +378,7 @@ async function preSearchCore(text) {
             try {
               const out = await new Promise((resolve) => {
                 execFile('/home/agentuser/web-tools-venv/bin/python3', [
-                  '/home/agentuser/wa-bridge/web_tools.py', 'extract', cand.url, '2000'
+                  path.join(__dirname, 'src', 'python', 'web_tools.py'), 'extract', cand.url, '2000'
                 ], { timeout: 20000 }, (err, stdout) => {
                   resolve(err ? '' : stdout);
                 });
@@ -1864,7 +1864,7 @@ async function downloadQuotedMedia(msg, sock) {
  * Ekstrak teks dokumen yang dikirim (PDF/DOCX/TXT) supaya isinya bisa dibaca
  * model, bukan hanya caption-nya. Batas 25 MB dan 8.000 karakter.
  */
-const DOC_TEXT_SCRIPT = path.join(__dirname, 'doc-text.py');
+const DOC_TEXT_SCRIPT = path.join(__dirname, 'src', 'python', 'doc-text.py');
 const DOC_MAX_CHARS = 8000;
 
 async function buildDocumentContext(msg, sock) {
@@ -4175,7 +4175,7 @@ async function handleMessage(sock, msg, type) {
       if (mm) {
         const gid = mm[1];
         const newName = mm[2].trim();
-        const allowed = require('./group-rename').TARGET_GROUPS;
+        const allowed = require('./src/group-rename').TARGET_GROUPS;
         if (!allowed.includes(gid)) {
           await sock.sendMessage(chatId, { text: `Ditolak: ${gid} bukan grup target.\nTarget: ${allowed.join(', ')}` }, { quoted: msg });
           return;

@@ -3,7 +3,7 @@
  * Uji handler .menu/.help/.dl dengan sock palsu: menangkap semua pesan
  * yang dikirim tanpa menyentuh WhatsApp atau jaringan.
  */
-const { tryHandleMenuDownloadCommand } = require('./menu-download-handler');
+const { tryHandleMenuDownloadCommand } = require('../src/menu-download-handler');
 
 const sent = [];
 const fakeSock = {

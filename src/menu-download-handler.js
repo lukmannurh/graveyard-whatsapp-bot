@@ -16,7 +16,7 @@ const path = require('path');
 const { MENU_TEXT } = require('./menu');
 const { jidNormalizedUser } = require('@whiskeysockets/baileys');
 
-const DOWNLOADER_PY = path.join(__dirname, 'downloader.py');
+const DOWNLOADER_PY = path.join(__dirname, 'python', 'downloader.py');
 const PY_BIN = '/home/agentuser/web-tools-venv/bin/python3';
 const SCRATCH_DIR = '/home/agentuser/wa-data/tmp_media';
 const DL_TIMEOUT_MS = 180 * 1000;

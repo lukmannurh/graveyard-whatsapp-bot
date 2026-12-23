@@ -11,7 +11,7 @@ const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const sharp = require('sharp');
-const { imageToSticker, videoToSticker } = require('./sticker');
+const { imageToSticker, videoToSticker } = require('../src/sticker');
 
 const TMP = '/tmp/crop-test';
 fs.rmSync(TMP, { recursive: true, force: true });

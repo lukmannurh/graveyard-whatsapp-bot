@@ -4,7 +4,7 @@
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
-const { toOpusOgg } = require('./sound-sticker');
+const { toOpusOgg } = require('../src/sound-sticker');
 
 const TMP = '/tmp/audio-dur';
 fs.mkdirSync(TMP, { recursive: true });

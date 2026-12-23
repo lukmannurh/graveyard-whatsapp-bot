@@ -3,8 +3,8 @@
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
-const { makeSticker } = require('./sticker');
-const { webpDuration } = require('./webp-duration.cjs');
+const { makeSticker } = require('../src/sticker');
+const { webpDuration } = require('../src/webp-duration.cjs');
 
 const TMP = '/tmp/dur-check';
 fs.mkdirSync(TMP, { recursive: true });

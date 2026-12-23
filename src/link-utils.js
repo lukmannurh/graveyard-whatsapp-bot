@@ -1,3 +1,4 @@
+const path = require('path');
 'use strict';
 
 /**
@@ -299,7 +300,7 @@ async function resolveLink(url) {
     try {
       const trafResult = await new Promise((resolve) => {
         execFile('/home/agentuser/web-tools-venv/bin/python3', [
-          '/home/agentuser/wa-bridge/web_tools.py', 'extract', url, String(MAX_CHARS_PER_LINK)
+          path.join(__dirname, 'python', 'web_tools.py'), 'extract', url, String(MAX_CHARS_PER_LINK)
         ], { timeout: 20000 }, (err, stdout) => {
           resolve(err ? '' : stdout);
         });

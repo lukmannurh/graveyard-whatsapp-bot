@@ -4,8 +4,8 @@
  */
 const fs = require('fs');
 const path = require('path');
-const ss = require('./sound-sticker');
-const { makeSticker } = require('./sticker');
+const ss = require('../src/sound-sticker');
+const { makeSticker } = require('../src/sticker');
 const { proto, prepareWAMessageMedia, generateWAMessageFromContent, generateMessageIDV2 } = require('@whiskeysockets/baileys');
 
 ss.installEncodePatch(null);

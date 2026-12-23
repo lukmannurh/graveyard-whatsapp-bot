@@ -6,7 +6,7 @@
  * Tujuan: buktikan audioMessage selamat sampai byte wire, dengan level 134 benar.
  */
 const fs = require('fs');
-const ss = require('./sound-sticker');
+const ss = require('../src/sound-sticker');
 const { proto, prepareWAMessageMedia, generateWAMessageFromContent } = require('@whiskeysockets/baileys');
 
 const noopLog = { debug() {}, info() {}, warn() {}, error() {}, child() { return noopLog; } };
