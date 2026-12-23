@@ -65,8 +65,17 @@ jobs:
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
       - name: Build arm64
+        # Build di bawah qemu kadang mati dengan SIGILL (kode 132). Itu flaky,
+        # bukan cacat kode. Ulangi sampai tiga kali sebelum menyatakan gagal.
         run: |
-          docker buildx build --platform linux/arm64 --target runtime \
-            --load -t bot:arm64 .
+          for i in 1 2 3; do
+            if docker buildx build --platform linux/arm64 --target runtime \
+                 --load -t bot:arm64 .; then
+              exit 0
+            fi
+            echo "percobaan $i gagal, ulangi dalam 15 detik"
+            sleep 15
+          done
+          exit 1
       - name: Pemeriksaan mandiri arm64
         run: docker run --rm --platform linux/arm64 bot:arm64 node index.js --self-test
