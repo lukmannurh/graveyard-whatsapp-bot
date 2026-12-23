@@ -250,13 +250,29 @@ Aturan singkat:
 
 ## Pasang
 
+Dua jalur. Pilih satu.
+
+**Linux biasa, tanpa Docker.** Butuh Node 20 atau 22 lebih dulu.
+
 ```bash
 git clone https://github.com/lukmannurh/graveyard-whatsapp-bot.git
 cd graveyard-whatsapp-bot
-npm install
-cp .env.example .env      # isi ROUTER_API_KEY, sesuaikan sisanya
-node index.js             # atau: pm2 start index.js --name wa-bridge
+bash scripts/install.sh    # periksa alat, pasang dependensi, uji mandiri
+cp .env.example .env       # isi ROUTER_API_KEY, sesuaikan sisanya
+node index.js              # atau: pm2 start index.js --name wa-bridge
 ```
+
+**Docker.** Tidak perlu memasang Node, ffmpeg, atau python di host.
+
+```bash
+git clone https://github.com/lukmannurh/graveyard-whatsapp-bot.git
+cd graveyard-whatsapp-bot
+cp .env.example .env       # isi ROUTER_API_KEY, WA_UID, WA_GID
+docker compose up -d --build
+docker compose logs -f bot | grep -A4 "PAIRING CODE"
+```
+
+Panduan Docker: [docs/DOCKER.md](docs/DOCKER.md).
 
 Venv Python terpisah. Jangan pakai python sistem:
 
@@ -265,9 +281,10 @@ python3 -m venv ~/web-tools-venv
 ~/web-tools-venv/bin/python3 -m pip install yt-dlp ddgs
 ```
 
-Jalan pertama meminta login. Scan QR yang muncul di terminal dengan WhatsApp di
-ponsel. Setelah itu `auth-state/` terisi dan bot tidak minta QR lagi, kecuali
-sesi dicabut.
+Jalan pertama meminta login. Bot mencetak kode pairing delapan huruf.
+Masukkan lewat WhatsApp → Perangkat tertaut → Tautkan dengan nomor telepon.
+Setelah itu `auth-state/` terisi dan bot tidak minta kode lagi, kecuali sesi
+dicabut.
 
 Menjaga proses tetap hidup:
 
