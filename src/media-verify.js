@@ -70,7 +70,7 @@ function extractMediaEntities(desc) {
 async function ddgSearchRaw(keywords, n = 5, timeoutMs = 20000) {
   const { execFile } = require('child_process');
   const pyResult = await new Promise((resolve) => {
-    execFile('/home/agentuser/web-tools-venv/bin/python3', [
+    execFile(require('./paths').PY_WEB_TOOLS, [
       path.join(__dirname, 'python', 'web_tools.py'), 'search', keywords, String(n),
     ], { timeout: timeoutMs }, (err, stdout) => resolve(err ? '' : stdout));
   });

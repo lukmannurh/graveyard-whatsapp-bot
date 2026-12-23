@@ -11,7 +11,8 @@
 const fs = require('fs');
 const path = require('path');
 
-const HERMES_MEMORIES = '/home/agentuser/.hermes/memories';
+const paths = require('./paths');
+const HERMES_MEMORIES = paths.MEMORIES_DIR;
 const REALMS = {
   telegram: path.join(HERMES_MEMORIES, 'telegram'),
   whatsapp: path.join(HERMES_MEMORIES, 'whatsapp'),
@@ -31,7 +32,7 @@ const WA_MEMORY_SEED = `# MEMORY — Agen WhatsApp "Luke"
 - Server: VPS lukman-server-136 (2 core, 4 GB RAM, Node 22). LLM lokal via 9Router di http://127.0.0.1:20128 (model "all-rounder").
 - Media masuk: diunduh lalu diunggah ke Google Drive (folder 1q1NTRslNf4Qo4ISWMkb2V-lqlVKJ4GqS); salinan lokal disimpan 24 jam.
 - Anti-delete: pesan yang ditarik dicatat (is_deleted=1) dan dilaporkan ke DM master.
-- Pesan grup tersimpan di SQLite /home/agentuser/wa-data/messages.db, retensi 90 hari.
+- Pesan grup tersimpan di SQLite ${paths.DB_PATH}, retensi 90 hari.
 - Memori ranah Telegram: ~/.hermes/memories/telegram/ — hanya dibaca bila Lukman memintanya secara eksplisit.
 `;
 

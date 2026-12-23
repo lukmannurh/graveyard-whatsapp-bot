@@ -22,6 +22,7 @@ const PURE = new Set([
     'test-extract.cjs',
     'test-ismaster.js',
     'test-menu-dl.cjs',
+    'test-paths.cjs',
     'test-reply.cjs',
     'test-send-fn.cjs',
     'test-send-path.cjs',

@@ -22,6 +22,7 @@ Aturan:
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import uuid
@@ -45,6 +46,16 @@ YT_FMT_VIDEO = (
 )
 YT_FMT_AUDIO = 'bestaudio[ext=m4a]/bestaudio'
 
+
+def ytdlp_bin():
+    """Path yt-dlp: env WA_YTDLP, lalu PATH sistem, lalu ~/.local/bin."""
+    env = os.environ.get('WA_YTDLP', '').strip()
+    if env and os.path.exists(env):
+        return env
+    for cand in ('/usr/local/bin/yt-dlp', os.path.expanduser('~/.local/bin/yt-dlp')):
+        if os.path.exists(cand):
+            return cand
+    return shutil.which('yt-dlp') or 'yt-dlp'
 
 def fail(msg: str) -> None:
     print(json.dumps({"ok": False, "error": msg}))
@@ -404,8 +415,8 @@ def main() -> None:
     outtmpl = os.path.join(outdir, f"dl-{stamp}-{uid}.%(ext)s")
 
     cmd = [
-        # Biner resmi (sudo wget dari GitHub releases); fallback uv tool install
-        '/usr/local/bin/yt-dlp' if __import__('os').path.exists('/usr/local/bin/yt-dlp') else '/home/agentuser/.local/bin/yt-dlp',
+        # Urutan: env WA_YTDLP, biner sistem, lalu lokasi pemasangan uv.
+        ytdlp_bin(),
         '--no-playlist',
         '--no-warnings',
         '--restrict-filenames',

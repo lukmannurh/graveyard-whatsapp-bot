@@ -299,7 +299,7 @@ async function resolveLink(url) {
     // Primary: trafilatura via Python
     try {
       const trafResult = await new Promise((resolve) => {
-        execFile('/home/agentuser/web-tools-venv/bin/python3', [
+        execFile(require('./paths').PY_WEB_TOOLS, [
           path.join(__dirname, 'python', 'web_tools.py'), 'extract', url, String(MAX_CHARS_PER_LINK)
         ], { timeout: 20000 }, (err, stdout) => {
           resolve(err ? '' : stdout);

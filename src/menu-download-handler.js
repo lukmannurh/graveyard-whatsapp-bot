@@ -17,8 +17,9 @@ const { MENU_TEXT } = require('./menu');
 const { jidNormalizedUser } = require('@whiskeysockets/baileys');
 
 const DOWNLOADER_PY = path.join(__dirname, 'python', 'downloader.py');
-const PY_BIN = '/home/agentuser/web-tools-venv/bin/python3';
-const SCRATCH_DIR = '/home/agentuser/wa-data/tmp_media';
+const paths = require('./paths');
+const PY_BIN = paths.PY_WEB_TOOLS;
+const SCRATCH_DIR = paths.SCRATCH_MEDIA_DIR;
 const DL_TIMEOUT_MS = 180 * 1000;
 const URL_RE = /https?:\/\/\S+/i;
 const DL_PLATFORM_RE = /(tiktok\.com|instagram\.com|instagr\.am|facebook\.com|fb\.watch|youtube\.com|youtu\.be|twitter\.com|x\.com)/i;
@@ -89,7 +90,7 @@ async function tryHandleMenuDownloadCommand({ sock, msg, text, chatId, groupChat
   await react('⏳');
   const job = await new Promise((resolve) => {
     execFile(PY_BIN, [DOWNLOADER_PY, url, SCRATCH_DIR, cleaned], {
-      timeout: DL_TIMEOUT_MS, maxBuffer: 10 * 1024 * 1024, cwd: '/home/agentuser',
+      timeout: DL_TIMEOUT_MS, maxBuffer: 10 * 1024 * 1024, cwd: paths.HOME,
     }, (err, stdout, stderr) => {
       const lines = String(stdout || '').trim().split('\n');
       for (let i = lines.length - 1; i >= 0; i--) {

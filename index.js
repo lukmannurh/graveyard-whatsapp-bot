@@ -161,6 +161,7 @@ const {
   AI_MAX_TOKENS_DEFAULT, TELEGRAM_TOKEN,
 } = require('./src/config');
 const logger = require('./src/logger');
+const paths = require('./src/paths');
 const {
   db, insertMsg, markDeleted, getMsg, upsertContact, getContact, getAllContacts,
   upsertKickoffTicker, deleteKickoffTicker, listLiveKickoffTickers,
@@ -181,7 +182,7 @@ let reconnectAttempts = 0;
 // ─── Pra-pencarian ──────────────────────────────────────────────────────────
 const {
   REALTIME_QUERY_RE, KB_QUERY_RE, SEARCH_CACHE_TTL_MS, preSearchCore,
-  preSearchIfNeeded, searchCacheGet, searchCacheSet, ANTI_HALLUCINATION,
+  preSearchIfNeeded, searchCacheGet, searchCacheSet, _searchCache, ANTI_HALLUCINATION,
 } = require('./src/prescan');
 // ─── Persona WhatsApp: manusia, bukan asisten klise ─────────────────────────
 const WA_STYLE = `[GAYA WAJIB: MANUSIA, BUKAN BOT]
@@ -233,7 +234,7 @@ function memoryRealmBlock(text) {
 - Memori permanenmu: ${p.whatsappMemory} dan ${p.whatsappUser}. Baca/tulis HANYA di folder ${p.whatsapp}.
 - JANGAN pakai tool memory (itu menulis ke ranah Telegram). Untuk menyimpan catatan, tulis langsung ke file di atas.
 - JANGAN membuka ${p.telegram} kecuali Lukman memintanya dengan kalimat eksplisit.
-- Basis pesan WhatsApp: /home/agentuser/wa-data/messages.db (boleh dibaca untuk rekap).`;
+- Basis pesan WhatsApp: ${paths.DB_PATH} (boleh dibaca untuk rekap).`;
   if (wantsTelegramMemory(text)) {
     return `${base}\n- Lukman secara eksplisit meminta catatan Telegram: kamu BOLEH membaca ${p.telegramMemory} dan ${p.telegramUser} sekali untuk menjawab, lalu kembali ke ranah WhatsApp.`;
   }
@@ -249,7 +250,7 @@ function withFastTag(text) {
 
 // ─── Rotasi sesi grup (cegah timeout karena konteks menggunung) ─────────────
 const SESSION_TOKEN_LIMIT = 50000;       // ~200k karakter
-const SESSION_USAGE_FILE = '/home/agentuser/.hermes/cache/wa-session-usage.json';
+const SESSION_USAGE_FILE = paths.SESSION_USAGE_FILE;
 
 function loadSessionUsage() {
   try { return JSON.parse(fs.readFileSync(SESSION_USAGE_FILE, 'utf8')) || {}; } catch (_) { return {}; }
@@ -347,7 +348,7 @@ function isGroup(chatId) {
 // URL media view-once berumur sangat pendek. Kalau unduhan gagal atau proses
 // restart, node yang berisi mediaKey/url/directPath/fileEncSha256 masih bisa
 // dipakai untuk mencoba ulang. Tanpa ini, satu kegagalan = media hilang tetap.
-const VIEWONCE_DIR = '/home/agentuser/wa-data/viewonce-pending';
+const VIEWONCE_DIR = paths.VIEWONCE_DIR;
 // Nama tipe protocolMessage, supaya log berbunyi "REVOKE", bukan angka 0.
 const PROTOCOL_TYPE_NAMES = {
   0: 'REVOKE', 1: 'EPHEMERAL_SETTING', 2: 'EPHEMERAL_SYNC_RESPONSE',
@@ -356,7 +357,7 @@ const PROTOCOL_TYPE_NAMES = {
   7: 'INITIAL_SECURITY_NOTIFICATION_SETTING_SYNC', 8: 'APP_STATE_FATAL_EXCEPTION_NOTIFICATION',
   14: 'SHARE_PHONE_NUMBER', 15: 'MESSAGE_EDIT',
 };
-const CMD_DIR = '/home/agentuser/wa-data/bridge-cmd';
+const CMD_DIR = paths.CMD_DIR;
 try { fs.mkdirSync(CMD_DIR, { recursive: true }); } catch (_) { /* sudah ada */ }
 
 /**
@@ -668,9 +669,8 @@ function renameGDriveFile(fileId, newName) {
  * Dipetakan sekali per (hari, chat) lalu di-cache di memori + berkas JSON,
  * supaya tidak ada panggilan API Drive untuk setiap pesan.
  */
-const MEDIA_FOLDER_HELPER = '/home/agentuser/scripts/gdrive-media-folder.py';
-const MEDIA_FOLDER_CACHE_FILE = path.join(
-  require('os').homedir(), '.hermes', 'cache', 'gdrive-media-folders.json');
+const MEDIA_FOLDER_HELPER = paths.MEDIA_FOLDER_HELPER;
+const MEDIA_FOLDER_CACHE_FILE = paths.MEDIA_FOLDER_CACHE_FILE;
 const mediaFolderCache = new Map();       // key -> folderId
 const mediaFolderInflight = new Map();    // key -> Promise<folderId|null>
 let mediaFolderCacheLoaded = false;
@@ -917,13 +917,7 @@ function storeAgentReply(chatId, text) {
 }
 
 // ─── Hermes Agent Execution (full tools, via CLI) ──────────────────────────
-const HERMES_BIN_CANDIDATES = [
-  '/home/agentuser/AI-Workspace/Hermes-Agent/.hermes/bin/hermes',
-  '/home/agentuser/.local/bin/hermes',
-  '/usr/local/bin/hermes',
-  '/usr/bin/hermes',
-];
-const HERMES_BIN = HERMES_BIN_CANDIDATES.find((p) => fs.existsSync(p)) || 'hermes';
+const HERMES_BIN = paths.HERMES_BIN;
 const HERMES_WA_SESSION_NAME = 'wa-master-session';
 // Session HERMES TERPISAH PER GRUP: memory/past-dialog DM tidak lagi
 // bercampur dengan konteks grup (dan antar-grup), karena tiap grup
@@ -1107,7 +1101,7 @@ function buildStatusText() {
   parts.push(`Media sementara: ${media.count} berkas, ${media.mb.toFixed(0)} MB`);
   const dumps = (() => {
     try {
-      const dir = path.join(process.env.HOME || '/home/agentuser', '.hermes', 'sessions');
+      const dir = paths.HERMES_SESSIONS_DIR;
       const names = fs.readdirSync(dir).filter((n) => /^request_dump_.*\.json$/.test(n));
       return names.length;
     } catch (_) { return 0; }
@@ -1170,7 +1164,7 @@ function startRetentionJobs() {
       // Berkas request_dump_*.json dari Hermes CLI: artefak debug, bukan data.
       // Menumpuk 590 berkas / 73 MB dalam ~6 minggu. Simpan 14 hari terakhir.
       try {
-        const dumpDir = path.join(process.env.HOME || '/home/agentuser', '.hermes', 'sessions');
+        const dumpDir = paths.HERMES_SESSIONS_DIR;
         const dumpCutoff = now - 14 * 24 * 60 * 60 * 1000;
         for (const name of fs.readdirSync(dumpDir)) {
           if (!/^request_dump_.*\.json$/.test(name)) continue;
@@ -1287,7 +1281,7 @@ function startHermesJanitor() {
 // jalan: buat sesi baru dengan -m, simpan session_id, lalu lanjutkan dengan
 // --resume <id> tanpa -m. Tanpa peta ini setiap balasan jatuh ke 9Router dan
 // bot kehilangan tool + hasil pencarian web.
-const HERMES_SESSION_MAP = '/home/agentuser/.hermes/cache/wa-hermes-sessions.json';
+const HERMES_SESSION_MAP = paths.SESSION_MAP_FILE;
 function loadHermesSessionMap() {
   try { return JSON.parse(fs.readFileSync(HERMES_SESSION_MAP, 'utf8')) || {}; } catch (_) { return {}; }
 }
@@ -1318,9 +1312,9 @@ function execHermesOnce(prompt, imagePath, session = HERMES_WA_SESSION_NAME) {
 
     const child = execFile(HERMES_BIN, args, {
       timeout: HERMES_TIMEOUT_MS,
-      cwd: '/home/agentuser',
+      cwd: paths.HOME,
       maxBuffer: 20 * 1024 * 1024,
-      env: { ...process.env, HOME: '/home/agentuser' },
+      env: { ...process.env, HOME: paths.HOME },
     }, (err, stdout, stderr) => {
       if (child && child.pid) hermesChildren.delete(child.pid);
       const out = String(stdout || '');
@@ -1493,7 +1487,7 @@ async function buildDocumentContext(msg, sock) {
     try {
       const raw = await new Promise((resolve) => {
         require('child_process').execFile(
-          '/home/agentuser/web-tools-venv/bin/python3',
+          paths.PY_WEB_TOOLS,
           [DOC_TEXT_SCRIPT, tmp, ext || '.bin'],
           { timeout: 30000, maxBuffer: 8 * 1024 * 1024 },
           (err, stdout) => resolve(err ? '' : stdout),
@@ -1575,7 +1569,7 @@ function tryHandleStatus(text) {
     lines.push(`Pesan tersimpan: ${totals} (hari ini: ${today})`);
 
     try {
-      const stat = require('fs').statfsSync('/home/agentuser');
+      const stat = require('fs').statfsSync(paths.HOME);
       const freeGb = (stat.bavail * stat.bsize) / 1024 ** 3;
       lines.push(`Disk VPS: ${freeGb.toFixed(1)} GB bebas`);
     } catch (_) { lines.push('Disk VPS: (tidak terbaca)'); }
@@ -2298,12 +2292,12 @@ const GDRIVE_RETRY_MAX = 5;
 const GDRIVE_RETRY_MAX_ATTEMPTS = 3;
 // Antrian disimpan ke disk. Tanpa ini, restart/reboot membuang semua upload
 // yang belum berhasil, dan media hilang tanpa jejak setelah job retensi 24 jam.
-const GDRIVE_QUEUE_FILE = '/home/agentuser/wa-data/gdrive-retry-queue.json';
+const GDRIVE_QUEUE_FILE = paths.GDRIVE_QUEUE_FILE;
 // Media yang gagal upload DISALIN ke sini. MEDIA_TMP_DIR (/tmp) dibersihkan
 // systemd-tmpfiles saat boot; path lama jadi bangkai. Antrian menyimpan path
 // cadangan ini, bukan path /tmp. Salin, jangan pindah: proses utama masih
 // memakai berkas aslinya sampai job retensi menyapunya.
-const GDRIVE_STORE_DIR = '/home/agentuser/wa-data/gdrive-pending';
+const GDRIVE_STORE_DIR = paths.GDRIVE_STORE_DIR;
 
 function stashForRetry(localPath, msgId) {
   try {
@@ -4764,7 +4758,20 @@ function setupShutdown() {
 // ─── Entry Point ─────────────────────────────────────────────────────────────
 async function main() {
   logger.info('Starting WhatsApp Bridge...');
-  logger.info({ agent: AGENT_NUMBER, master: MASTER_NUMBER }, 'Configuration');
+  // Path wajib diperiksa sebelum socket dibuat. Gagal di sini jauh lebih
+  // murah daripada gagal saat pesan pertama masuk.
+  paths.assertReady();
+  const missing = paths.missingOptional();
+  if (missing.length) {
+    logger.warn({ missing }, 'Fitur opsional mati karena alatnya tidak ada');
+  }
+  logger.info({
+    agent: AGENT_NUMBER,
+    master: MASTER_NUMBER,
+    data: paths.DATA_DIR,
+    db: paths.DB_PATH,
+    auth: paths.AUTH_DIR,
+  }, 'Configuration');
   setupShutdown();
   startRetentionJobs();
   const restoredQueue = loadGdriveQueue();

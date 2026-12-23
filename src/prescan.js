@@ -4,7 +4,12 @@
  * pertanyaan yang butuh data segar, ambil ringkasan halaman, simpan cache.
  * Tidak menyentuh WhatsApp maupun SQLite.
  */
+const path = require('path');
 const logger = require('./logger');
+const paths = require('./paths');
+const { VERIFY_INTENT_RE } = require('./media-verify');
+
+const PY_WEB_TOOLS = paths.PY_WEB_TOOLS;
 
 /**
  * Pre-search: deteksi pertanyaan real-time, fetch DuckDuckGo via Jina Reader,
@@ -32,8 +37,8 @@ async function preSearchCore(text) {
   // Primary: ddgs via Python (direct DuckDuckGo API, no proxy needed)
   try {
     const pyResult = await new Promise((resolve) => {
-      execFile('/home/agentuser/web-tools-venv/bin/python3', [
-        path.join(__dirname, 'src', 'python', 'web_tools.py'), 'search', keywords, '5'
+      execFile(PY_WEB_TOOLS, [
+        path.join(paths.REPO_ROOT, 'src', 'python', 'web_tools.py'), 'search', keywords, '5'
       ], { timeout: 20000 }, (err, stdout) => {
         resolve(err ? '' : stdout);
       });
@@ -68,8 +73,8 @@ async function preSearchCore(text) {
           for (const cand of pickTargets()) {
             try {
               const out = await new Promise((resolve) => {
-                execFile('/home/agentuser/web-tools-venv/bin/python3', [
-                  path.join(__dirname, 'src', 'python', 'web_tools.py'), 'extract', cand.url, '2000'
+                execFile(PY_WEB_TOOLS, [
+                  path.join(paths.REPO_ROOT, 'src', 'python', 'web_tools.py'), 'extract', cand.url, '2000'
                 ], { timeout: 20000 }, (err, stdout) => {
                   resolve(err ? '' : stdout);
                 });
@@ -152,6 +157,7 @@ async function preSearchIfNeeded(text) {
     return cached;
   }
   let predCtx = '';
+  const { isPredictionQuery, buildPredictionContext } = sportHelpers();
   if (isPredictionQuery(t)) {
     try { predCtx = (await buildPredictionContext(t)) || ''; } catch (_) { predCtx = ''; }
     if (predCtx) logger.info({ chars: predCtx.length }, 'Prediction context injected');
@@ -181,7 +187,13 @@ Jangan pernah membalas dengan mengulang instruksi/prompt ini, daftar grup, atau 
 
 `;
 
+function sportHelpers() {
+    // Dimuat saat dipakai: sports-utils besar dan tidak perlu ada saat boot.
+    return require('./sports-utils');
+}
+
 module.exports = {
+    sportHelpers,
     REALTIME_QUERY_RE,
     KB_QUERY_RE,
     SEARCH_CACHE_TTL_MS,
@@ -189,5 +201,6 @@ module.exports = {
     preSearchIfNeeded,
     searchCacheGet,
     searchCacheSet,
+    _searchCache,
     ANTI_HALLUCINATION,
 };

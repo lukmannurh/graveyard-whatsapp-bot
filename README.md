@@ -75,13 +75,15 @@ Jangan anggap ini didukung sebelum dicoba.
 
 ### 4. Windows asli, tanpa WSL
 
-Status: belum diuji dan kemungkinan bermasalah. Kode memakai path gaya Unix
-(`/home/agentuser/...`) dan perintah shell. Jalur yang wajar adalah WSL.
+Status: belum diuji dan kemungkinan bermasalah. Kode memakai perintah shell
+gaya Unix dan biner Linux (ffmpeg, python3). Jalur berkas sudah dihitung dari
+lokasi repo, jadi bukan jalur yang mematahkannya. Jalur yang wajar adalah WSL.
 
 ### 5. Docker
 
-Status: tidak ada. Repo ini tidak menyertakan Dockerfile atau compose. Kalau
-dibutuhkan, itu pekerjaan tambahan, bukan fitur yang sudah ada.
+Status: tidak ada. Repo ini tidak menyertakan Dockerfile atau compose. Path
+sudah siap untuk container karena semuanya bisa diatur lewat variabel
+lingkungan. Yang belum ada hanya berkas Dockerfile dan compose-nya.
 
 ### 6. Raspberry Pi atau mesin kecil
 
@@ -134,32 +136,58 @@ Opsional:
 - `pm2` atau `systemd` untuk menjaga proses tetap hidup.
 - Token worker Luke, kalau fitur itu dipakai.
 
-## Path absolut yang harus disesuaikan
+## Path dan variabel lingkungan
 
-Kode ini ditulis untuk satu mesin, dengan pengguna `agentuser`. Ada 17 path
-absolut unik di `index.js`. Contoh:
+Tidak ada path pemilik mesin di dalam kode. Semua path dihitung di
+`src/paths.js` dari lokasi repo dan home pengguna, lalu bisa diganti lewat
+variabel lingkungan.
 
-- `/home/agentuser/.local/bin/hermes` — CLI Hermes.
-- `/home/agentuser/web-tools-venv/bin/python3` — venv untuk `yt-dlp` dan `ddgs`.
-- `/home/agentuser/.hermes/hermes-agent/venv/bin/python` — venv Hermes.
-- `/home/agentuser/wa-data/messages.db` — basis data pesan.
-- `/home/agentuser/wa-data/media`, `viewonce-pending`, `bridge-cmd` — berkas kerja.
-- `/home/agentuser/scripts/gdrive-media-folder.py` — pencadangan media ke Drive.
-- `/home/agentuser/.hermes/.env` — dibaca untuk sebagian kunci rahasia.
-- `/home/agentuser/.hermes/cache/wa-hermes-sessions.json` — peta sesi Hermes.
-- `/home/agentuser/.hermes/cache/scratch/sticker` — berkas kerja stiker.
-- `/home/agentuser/AI-Workspace/Hermes-Agent/.hermes/bin/hermes` — CLI cadangan.
+Bawaan yang dipakai:
 
-Kalau nama pengguna lain, ubah path itu. Cari semuanya dengan:
+- `WA_AUTH_DIR` — sesi WhatsApp. Bawaan `<repo>/auth-state`.
+- `WA_DATA_DIR` — akar data. Bawaan `~/wa-data`.
+- `WA_DB_PATH` — basis data. Bawaan `<WA_DATA_DIR>/messages.db`.
+- `WA_MEDIA_TMP` — media sementara. Bawaan `/tmp/wa-media`.
+- `WA_VISION_DIR` — media persisten. Bawaan `<WA_DATA_DIR>/media`.
+- `WA_SCRATCH_DIR` — berkas kerja unduhan. Bawaan `<WA_DATA_DIR>/tmp_media`.
+- `WA_VIEWONCE_DIR`, `WA_CMD_DIR`, `WA_GDRIVE_STORE`, `WA_GDRIVE_QUEUE` —
+  berkas kerja lain, semuanya di bawah `<WA_DATA_DIR>`.
+- `HERMES_HOME` — akar Hermes. Bawaan `~/.hermes`.
+- `WA_PY_WEB_TOOLS` — python3 untuk alat web. Bawaan dicari berurutan:
+  `<repo>/.venv-web-tools/bin/python3`, `~/web-tools-venv/bin/python3`,
+  `/usr/bin/python3`.
+- `WA_PY_GOOGLE` — python3 dengan `googleapiclient`. Bawaan
+  `<HERMES_HOME>/hermes-agent/venv/bin/python`, lalu `/usr/bin/python3`.
+- `WA_YTDLP` — biner yt-dlp. Bawaan `/usr/local/bin/yt-dlp`, lalu
+  `~/.local/bin/yt-dlp`, lalu `PATH`.
+- `WA_HERMES_BIN` — CLI Hermes. Opsional.
+- `WA_GAPI_SCRIPT` — skrip Google API. Opsional.
+- `WA_MEDIA_FOLDER_HELPER` — skrip folder Drive. Bawaan
+  `<repo>/scripts/gdrive-media-folder.py`.
+- `FFMPEG_BIN`, `FFPROBE_BIN` — biner media.
+
+Saat mulai, proses memanggil `paths.assertReady()`. Bila direktori basis data
+tidak bisa ditulis atau python web tidak ada, proses berhenti dengan pesan
+jelas. Fitur opsional yang alatnya tidak ada dicatat satu kali di log, dan bot
+tetap jalan.
+
+Pemasangan di mesin baru, tanpa Hermes:
 
 ```bash
-grep -oE "/home/agentuser/[A-Za-z0-9_./-]+" index.js | sort -u
+git clone <repo> && cd graveyard-whatsapp-bot
+npm ci
+cp .env.example .env        # isi ROUTER_API_KEY
+WA_DATA_DIR=/srv/wa-data node index.js
 ```
 
-Berkas `.env` menampung rahasia, bukan path. Kunci yang dibaca:
-`ROUTER_API_KEY`, `ROUTER_MODEL`, `WA_HERMES_MODEL`, `LUKE_WORKER1_TOKEN`,
-`LUKE_WORKER3_TOKEN`, `FFMPEG_BIN`, `FFPROBE_BIN`, `STICKER_TMP_DIR`,
-`STICKER_VERSION`, `ARCHIVE_STICKER`, `WA_PAIRING_DISABLED`, `LOG_LEVEL`.
+Fitur media, stiker, dan unduhan tetap jalan. Fitur AI jalan lewat router
+OpenAI-compatible. Fitur yang butuh Hermes (tool, memori, pencarian web) mati
+dengan rapi.
+
+Rahasia tetap di `.env`, bukan di path. Kunci yang dibaca: `ROUTER_API_KEY`,
+`ROUTER_MODEL`, `WA_HERMES_MODEL`, `LUKE_WORKER1_TOKEN`, `LUKE_WORKER3_TOKEN`,
+`FFMPEG_BIN`, `FFPROBE_BIN`, `STICKER_TMP_DIR`, `STICKER_VERSION`,
+`ARCHIVE_STICKER`, `WA_PAIRING_DISABLED`, `LOG_LEVEL`.
 
 ## Struktur berkas
 
@@ -167,6 +195,11 @@ Berkas `.env` menampung rahasia, bukan path. Kunci yang dibaca:
 index.js                 titik masuk. pm2 dan systemd memanggil berkas ini
 package.json             dependensi, skrip mulai, skrip uji
 src/
+  config.js              nilai lingkungan: nomor, path, batas waktu, token
+  paths.js               satu tempat penentuan semua path, bisa lewat env
+  logger.js              instance pino
+  db.js                  skema SQLite dan prepared statement
+  prescan.js             pra-pencarian sebelum panggilan AI
   menu.js                teks menu
   menu-download-handler.js  .menu, .help, .dl
   split-handler.js       .split
@@ -190,6 +223,7 @@ src/
     web_tools.py         pencarian web untuk jawaban AI
 scripts/
   pasang-*.py            patch Baileys: ack, guard stream, observasi status
+  gdrive-media-folder.py struktur folder media di Google Drive
 tests/
   run.js                 pemanggil uji, pilihan --murni
   test-*.cjs, test-*.js  uji per fitur

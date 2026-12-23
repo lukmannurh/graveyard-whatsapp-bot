@@ -18,9 +18,10 @@ const { jidNormalizedUser, downloadMediaMessage } = require('@whiskeysockets/bai
 const fs = require('fs');
 const path = require('path');
 
-const PY_BIN = '/home/agentuser/web-tools-venv/bin/python3';
+const paths = require('./paths');
+const PY_BIN = paths.PY_WEB_TOOLS;
 const DOWNLOADER_PY = path.join(__dirname, 'python', 'downloader.py');
-const SCRATCH_DIR = '/home/agentuser/wa-data/tmp_media';
+const SCRATCH_DIR = paths.SCRATCH_MEDIA_DIR;
 const DL_TIMEOUT_MS = 180 * 1000;
 const URL_RE = /https?:\/\/\S+/i;
 
@@ -137,7 +138,7 @@ async function tryHandleSplitCommand({ sock, msg, text, chatId, groupChat, sende
       await notifyDm({ text: `⏳ Mengunduh video dulu, lalu dipotong per ${segSec} dtk...` });
       const job = await new Promise((resolve) => {
         execFile(PY_BIN, [DOWNLOADER_PY, url, SCRATCH_DIR, cleaned], {
-          timeout: DL_TIMEOUT_MS, maxBuffer: 10 * 1024 * 1024, cwd: '/home/agentuser',
+          timeout: DL_TIMEOUT_MS, maxBuffer: 10 * 1024 * 1024, cwd: paths.HOME,
         }, (err, stdout, stderr) => {
           const lines = String(stdout || '').trim().split('\n');
           for (let i = lines.length - 1; i >= 0; i--) {
@@ -234,7 +235,7 @@ async function tryHandleSplitCommand({ sock, msg, text, chatId, groupChat, sende
         // server media WhatsApp menolak (URL kedaluwarsa / ECONNRESET).
         try {
           const needle = String(msg.key.id || '').replace(/[^A-Za-z0-9]/g, '');
-          const dir = '/home/agentuser/wa-data/media';
+          const dir = paths.VISION_MEDIA_DIR;
           const files = fs.readdirSync(dir)
             .filter((f) => /\.(mp4|mkv|mov|webm)$/i.test(f))
             .map((f) => ({ f, p: path.join(dir, f), m: fs.statSync(path.join(dir, f)).mtimeMs }))
