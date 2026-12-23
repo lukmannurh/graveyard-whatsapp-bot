@@ -33,7 +33,6 @@ const {
   generateWAMessageFromContent,
   generateMessageIDV2,
 } = require('@whiskeysockets/baileys');
-const pino = require('pino');
 const path = require('path');
 const fs = require('fs');
 const { execFile, execSync } = require('child_process');
@@ -152,49 +151,23 @@ const { coreMemorySummary, memoryPaths, wantsTelegramMemory, ensureRealms } = re
 ensureRealms();
 const Database = require('better-sqlite3');
 
-// ─── Config ──────────────────────────────────────────────────────────────────
-const AGENT_NUMBER = '6285156084217';
-// LID bot (WhatsApp multi-device). Terbaca dari log Baileys "Own LID session
-// created": myLID 112391190778076:50@lid. Dipakai untuk memotong tag @<lid>
-// dari teks sebelum dikirim ke model.
-const AGENT_LID_DIGITS = '112391190778076';
-const MASTER_NUMBER = '6282210371333';
-const AUTH_DIR = path.join(__dirname, 'auth-state');
-const DB_PATH = '/home/agentuser/wa-data/messages.db';
-const MEDIA_TMP_DIR = '/tmp/wa-media';
-// Gambar untuk vision disimpan di direktori persisten: /tmp bisa dibersihkan
-// sistem kapan saja, dan kalau file hilang Hermes CLI keluar dengan
-// "Error: Image file not found" (di stdout, exit 1).
-const VISION_MEDIA_DIR = '/home/agentuser/wa-data/media';
-// Semua media (gambar/video/audio/dokumen/sticker) bertahan di VPS maks 24 jam
-// sebelum dihapus otomatis; salinan permanennya ada di Google Drive.
-const MEDIA_RETENTION_MS = 24 * 60 * 60 * 1000;
-// Riwayat pesan teks di SQLite diperbaiki/dibersihkan setelah 90 hari
-// (ukuran kecil, tapi tetap dibatasi sesuai permintaan master).
-const MESSAGES_RETENTION_DAYS = 90;
-const FFMPEG_BIN = process.env.FFMPEG_BIN || '/usr/bin/ffmpeg';
-const FFPROBE_BIN = process.env.FFPROBE_BIN || '/usr/bin/ffprobe';
-const GDRIVE_PARENT_FOLDER = '1q1NTRslNf4Qo4ISWMkb2V-lqlVKJ4GqS';
-const GAPI_SCRIPT = '/home/agentuser/.hermes/skills/productivity/google-workspace/scripts/google_api.py';
-// Interpreter eksplisit: google_api.py butuh googleapiclient + cryptography yang hanya
-// ada di runtime Hermes. Dulu `python3` (systemd PATH) tidak punya lib itu sehingga
-// upload media ke Drive selalu gagal tanpa terlihat.
-const HERMES_PY_CANDIDATES = [
-  '/home/agentuser/.hermes/hermes-agent/venv/bin/python',
-  '/usr/bin/python3',
-];
-const HERMES_PY = HERMES_PY_CANDIDATES.find((p) => fs.existsSync(p)) || 'python3';
-const TELEGRAM_CHAT_ID = '460369261';
-const ROUTER_ENDPOINT = 'http://127.0.0.1:20128/v1/chat/completions';
-// Model fallback 9Router. Alias lama `all-rounder` sudah tidak ada di katalog
-// (404/503). Default: provider river (DeepSeek) yang terbukti 200 ~0,5 s.
-const ROUTER_MODEL = process.env.ROUTER_MODEL || 'hermes-combo';
-// Batas keras satu panggilan AI. Dulu tidak ada timeout -> ikut default undici
-// Node 22 (300 dtk) sehingga user menunggu 5 menit lalu dapat pesan error.
-const AI_TIMEOUT_MS = 90000;
-const AI_MAX_TOKENS_DEFAULT = 4096;
-const MASTER_JID = '6282210371333@s.whatsapp.net';
+// ─── Konfigurasi, logger, penyimpanan ───────────────────────────────────────
+// Nilai dan skema dipisah ke src/: lihat src/config.js dan src/db.js.
+const {
+  AGENT_NUMBER, AGENT_LID_DIGITS, MASTER_NUMBER, MASTER_JID, AUTH_DIR, DB_PATH,
+  MEDIA_TMP_DIR, VISION_MEDIA_DIR, MEDIA_RETENTION_MS, MESSAGES_RETENTION_DAYS,
+  FFMPEG_BIN, FFPROBE_BIN, GDRIVE_PARENT_FOLDER, GAPI_SCRIPT, HERMES_PY,
+  TELEGRAM_CHAT_ID, ROUTER_ENDPOINT, ROUTER_MODEL, AI_TIMEOUT_MS,
+  AI_MAX_TOKENS_DEFAULT, TELEGRAM_TOKEN,
+} = require('./src/config');
+const logger = require('./src/logger');
+const {
+  db, insertMsg, markDeleted, getMsg, upsertContact, getContact, getAllContacts,
+  upsertKickoffTicker, deleteKickoffTicker, listLiveKickoffTickers,
+  pruneDeadKickoffTickers, kickoffTickerHooks,
+} = require('./src/db');
 
+// ─── State proses (berubah saat runtime) ────────────────────────────────────
 // Global socket reference for sending messages from non-handler contexts
 let globalSock = null;
 
@@ -205,297 +178,11 @@ let lastGoodWaVersion = undefined;
 // handshake (405). Naik bertahap sampai 60 s; reset ke 0 saat koneksi 'open'.
 let reconnectAttempts = 0;
 
-// Load Telegram token from env or .env file
-let TELEGRAM_TOKEN = process.env.LUKE_WORKER1_TOKEN;
-try {
-  const envContent = fs.readFileSync(path.join(__dirname, '.env'), 'utf-8');
-  const match = envContent.match(/^ROUTER_API_KEY=(.+)$/m);
-  if (match) process.env.ROUTER_API_KEY = match[1].trim();
-  // Flag cooldown pairing (429 rate-overlimit): index.js tidak memakai dotenv,
-  // jadi semua key tambahan harus dibaca manual seperti ini.
-  const flag = envContent.match(/^WA_PAIRING_DISABLED=(.+)$/m);
-  if (flag) process.env.WA_PAIRING_DISABLED = flag[1].trim().replace(/["']/g, '');
-} catch (_) {}
-if (!TELEGRAM_TOKEN) {
-  try {
-    const envContent = fs.readFileSync('/home/agentuser/.hermes/.env', 'utf-8');
-    const match = envContent.match(/^LUKE_WORKER1_TOKEN=(.+)$/m);
-    if (match) TELEGRAM_TOKEN = match[1].trim();
-  } catch (_) {}
-}
-
-// ─── Ensure directories exist ────────────────────────────────────────────────
-for (const dir of [AUTH_DIR, MEDIA_TMP_DIR, VISION_MEDIA_DIR, path.dirname(DB_PATH)]) {
-  fs.mkdirSync(dir, { recursive: true });
-}
-
-// ─── Logger ──────────────────────────────────────────────────────────────────
-const logger = pino({ level: process.env.LOG_LEVEL || 'info' });
-
-// ─── SQLite Setup ──────────────────────────────────────────────────────────
-const db = new Database(DB_PATH);
-db.pragma('journal_mode = WAL');
-db.pragma('synchronous = NORMAL');
-db.pragma('cache_size = -8000'); // 8MB cache di RAM, kurangi read I/O
-db.exec(`
-  CREATE TABLE IF NOT EXISTS messages (
-    message_id TEXT PRIMARY KEY,
-    chat_id TEXT,
-    sender_number TEXT,
-    text TEXT,
-    gdrive_file_id TEXT,
-    is_deleted INTEGER DEFAULT 0,
-    timestamp TEXT
-  )
-`);
-// Kolom push_name: ditambahkan manual di produksi sebelumnya — buat idempoten
-// supaya instalasi DB baru tidak gagal saat INSERT.
-try { db.exec('ALTER TABLE messages ADD COLUMN push_name TEXT'); } catch (_) { /* sudah ada */ }
-try { db.exec('ALTER TABLE messages ADD COLUMN deleted_at TEXT'); } catch (_) { /* sudah ada */ }
-// Index untuk query transkrip per chat terbaru. Tanpa ini setiap rangkuman
-// dan buildGroupContext memindai seluruh tabel (27 ribu baris dan terus naik
-// sampai retensi 90 hari habis).
-db.exec('CREATE INDEX IF NOT EXISTS idx_messages_chat_ts ON messages(chat_id, timestamp)');
-db.exec('CREATE INDEX IF NOT EXISTS idx_messages_ts ON messages(timestamp)');
-
-// State hitung mundur berjalan: supaya timer bertahan lewat restart proses.
-db.exec(`
-  CREATE TABLE IF NOT EXISTS kickoff_tickers (
-    msg_id TEXT PRIMARY KEY,
-    chat_id TEXT,
-    text TEXT,
-    kickoff_utc INTEGER,
-    created_at INTEGER
-  )
-`);
-const upsertKickoffTicker = db.prepare(`INSERT OR REPLACE INTO kickoff_tickers (msg_id, chat_id, text, kickoff_utc, created_at) VALUES (?, ?, ?, ?, ?)`);
-const deleteKickoffTicker = db.prepare('DELETE FROM kickoff_tickers WHERE msg_id = ?');
-const listLiveKickoffTickers = db.prepare('SELECT * FROM kickoff_tickers WHERE kickoff_utc > ?');
-const pruneDeadKickoffTickers = db.prepare('DELETE FROM kickoff_tickers WHERE kickoff_utc <= ?');
-
-const kickoffTickerHooks = {
-  onStart: (chatId, sentKey, text, kickoff) => {
-    try { upsertKickoffTicker.run(String(sentKey.id), String(chatId), text, kickoff.utc, Date.now()); } catch (err) { logger.warn({ err: err.message }, 'Gagal menyimpan state hitung mundur'); }
-  },
-  onStop: (id) => {
-    try { deleteKickoffTicker.run(String(id)); } catch (_) {}
-  },
-};
-
-// Tabel cache kontak: LID/JID → nama/nomor telepon
-db.exec(`
-  CREATE TABLE IF NOT EXISTS contacts (
-    jid TEXT PRIMARY KEY,
-    phone_number TEXT,
-    push_name TEXT,
-    updated_at TEXT
-  )
-`);
-
-const upsertContact = db.prepare(`
-  INSERT INTO contacts (jid, phone_number, push_name, updated_at)
-  VALUES (@jid, @phone_number, @push_name, @updated_at)
-  ON CONFLICT(jid) DO UPDATE SET
-    phone_number = COALESCE(NULLIF(@phone_number, ''), contacts.phone_number),
-    push_name = COALESCE(NULLIF(@push_name, ''), contacts.push_name),
-    updated_at = @updated_at
-`);
-
-const getContact = db.prepare('SELECT * FROM contacts WHERE jid = ?');
-const getAllContacts = db.prepare('SELECT * FROM contacts');
-
-const insertMsg = db.prepare(`
-  INSERT INTO messages (message_id, chat_id, sender_number, text, gdrive_file_id, is_deleted, timestamp, push_name)
-  VALUES (@message_id, @chat_id, @sender_number, @text, @gdrive_file_id, @is_deleted, @timestamp, @push_name)
-  ON CONFLICT(message_id) DO UPDATE SET
-    text = excluded.text,
-    gdrive_file_id = excluded.gdrive_file_id,
-    push_name = excluded.push_name,
-    -- race anti-delete: jangan pernah menimpa status ditarik yang sudah tercatat
-    is_deleted = CASE WHEN messages.is_deleted = 1 THEN 1 ELSE excluded.is_deleted END,
-    deleted_at = COALESCE(messages.deleted_at, excluded.deleted_at)
-`);
-
-const markDeleted = db.prepare('UPDATE messages SET is_deleted = 1, deleted_at = ? WHERE message_id = ?');
-const getMsg = db.prepare('SELECT * FROM messages WHERE message_id = ?');
-
-// ─── Helpers ─────────────────────────────────────────────────────────────────
-
-/**
- * Pre-search: deteksi pertanyaan real-time, fetch DuckDuckGo via Jina Reader,
- * return konteks search yang bisa disuntikkan ke prompt AI.
- * Timeout 15s agar tidak memblokir respons terlalu lama.
- */
-const REALTIME_QUERY_RE = /(rilis|release|kapan|berapa|harga|score|skor|jadwal|update|berita|news|terbaru|latest|baru saja|season|episode|anime|manga|film|movie|game|match|pertandingan|laga|klasemen|standing|transfer|rumor|trend|tren|viral|siapa.*menang|siapa.*kalah|hasil|result|tahun ini|bulan ini|minggu ini|hari ini|sekarang|sudah.*belum|apakah.*sudah|status|konfirmasi|pengumuman|announce|confirm)/i;
-
-// Pertanyaan pengetahuan umum (kasus, tokoh, peristiwa) tidak memuat kata
-// real-time, jadi dulu tidak pernah memicu pencarian dan bot menjawab dari
-// transkrip grup. Pola ini memaksa pencarian untuk pertanyaan jenis itu.
-const KB_QUERY_RE = /(kasus|skandal|kontroversi|kronologi|biografi|profil|sejarah|latar belakang|kenapa|mengapa|penyebab|alasan|siapa itu|siapa sih|apa itu|artinya|maksudnya|sumber|referensi|rujukan|bukti|fakta|valid)/i;
-
-async function preSearchCore(text) {
-  const t = String(text || '');
-  if (t.length < 5 || !(REALTIME_QUERY_RE.test(t) || VERIFY_INTENT_RE.test(t) || (t.length >= 15 && KB_QUERY_RE.test(t)))) return '';
-  // Buat query search dari teks user: buang kata filler, sisakan kata kunci bermakna
-  const FILLER = /^(berikan|beri|kasih|tolong|mohon|coba|minta|carikan|cari|tampilkan|tunjukkan|sebutkan|jelaskan|dong|deh|ya|yah|kah|sih|apa|apakah|itu|yang|dan|atau|untuk|buat|saya|aku|gue|gw|mau|ingin|pengen|bisa|bisakah|boleh|sedang|lagi|adalah)$/i;
-  const keywords = t.replace(/@\S+/g, ' ')          // buang mention @nomor / @lid
-    .replace(/[?!.,]/g, ' ').split(/\s+/)
-    .filter(w => w.length > 2 && !FILLER.test(w))
-    .slice(0, 12).join(' ');
-  const { execFile } = require('child_process');
-
-  // Primary: ddgs via Python (direct DuckDuckGo API, no proxy needed)
-  try {
-    const pyResult = await new Promise((resolve) => {
-      execFile('/home/agentuser/web-tools-venv/bin/python3', [
-        path.join(__dirname, 'src', 'python', 'web_tools.py'), 'search', keywords, '5'
-      ], { timeout: 20000 }, (err, stdout) => {
-        resolve(err ? '' : stdout);
-      });
-    });
-    if (pyResult && pyResult.startsWith('[') && !pyResult.includes('"error"')) {
-      const results = JSON.parse(pyResult);
-      if (results.length > 0) {
-        // Untuk query skor/pertandingan/hasil, auto-extract URL pertama untuk data detail
-        const needsDetail = /(skor|score|hasil|result|match|pertandingan|laga|klasemen|standing|terakhir|recent)/i.test(t);
-        let extraContent = '';
-        if (needsDetail && results.length) {
-          // Pilih URL yang ramah scraping dulu (StatMuse/Flashscore/ESPN/Soccerway),
-          // bukan situs SPA resmi klub yang isinya cuma navigasi.
-          // Auto-extract halaman rincian untuk query skor/hasil.
-          // Syarat ketat: halaman harus benar-benar berisi klub yang ditanya.
-          // Flashscore/SPA hanya menghasilkan ~400 char nav + laga klub lain → harus ditolak.
-          const SCRAPE_PRIORITY = [/statmuse/i, /espn\./i, /flashscore/i, /soccerway/i, /worldfootball/i, /fotmob/i, /bbc\./i, /skysports/i, /transfermarkt/i];
-          const pickTargets = () => {
-            const ordered = [];
-            for (const re of SCRAPE_PRIORITY) {
-              const hit = results.find(r => re.test(r.url || ''));
-              if (hit && !ordered.includes(hit)) ordered.push(hit);
-            }
-            for (const r of results) if (!ordered.includes(r)) ordered.push(r);
-            return ordered.slice(0, 3);
-          };
-          const verifyTokens = keywords.toLowerCase().split(/\s+/).filter(w => w.length >= 4);
-          const looksValid = (txt) => !!txt && txt.length >= 800
-            && !txt.includes('extraction failed')
-            && verifyTokens.some(w => txt.toLowerCase().includes(w));
-          let extracted = null, extractedUrl = null;
-          for (const cand of pickTargets()) {
-            try {
-              const out = await new Promise((resolve) => {
-                execFile('/home/agentuser/web-tools-venv/bin/python3', [
-                  path.join(__dirname, 'src', 'python', 'web_tools.py'), 'extract', cand.url, '2000'
-                ], { timeout: 20000 }, (err, stdout) => {
-                  resolve(err ? '' : stdout);
-                });
-              });
-              if (looksValid(out)) { extracted = out; extractedUrl = cand.url; break; }
-            } catch (_) { /* coba kandidat berikutnya */ }
-          }
-          if (extracted) {
-            extraContent = `\n\n[DETAIL KONTEN DARI ${extractedUrl}]\n${extracted}`;
-            logger.info({ url: extractedUrl, chars: extracted.length }, 'Auto-extract completed for score query');
-          } else {
-            extraContent = `\n\n[CATATAN: rincian laga per pertandingan tidak bisa dibaca dari sumber (situs menolak/butuh JS). JANGAN mengarang skor atau nama lawan. Sebutkan hanya yang tertulis di hasil pencarian di atas; kalau tidak lengkap, bilang rinciannya belum ada.]`;
-            logger.warn({ keywords }, 'Auto-extract rejected — no page passed validation');
-          }
-        }
-        const formatted = results.map(r => `- ${r.title}: ${r.snippet} (${r.url})`).join('\n');
-        logger.info({ keywords, resultCount: results.length }, 'Pre-search completed (ddgs)');
-        return `\n\n[HASIL PENCARIAN WEB REAL-TIME — gunakan ini sebagai sumber utama, jangan abaikan]\n${formatted}${extraContent}`;
-      }
-    }
-  } catch (_) { /* fall through to Jina fallback */ }
-
-  // Fallback: Jina Reader chain (DuckDuckGo → Bing → Yep → Qwant)
-  const fetchSearch = (engineUrl) => new Promise((resolve) => {
-    execFile('curl', ['-sL', '--max-time', '12', engineUrl], { timeout: 13000 }, (err, stdout) => {
-      resolve(err ? '' : stdout);
-    });
-  });
-  const engines = [
-    { name: 'DuckDuckGo', url: `https://r.jina.ai/https://duckduckgo.com/html/?q=${encodeURIComponent(keywords)}` },
-    { name: 'Bing', url: `https://r.jina.ai/https://www.bing.com/search?q=${encodeURIComponent(keywords)}` },
-    { name: 'Yep', url: `https://r.jina.ai/https://yep.com/web?q=${encodeURIComponent(keywords)}` },
-    { name: 'Qwant', url: `https://r.jina.ai/https://www.qwant.com/?q=${encodeURIComponent(keywords)}&t=web` },
-  ];
-  for (const engine of engines) {
-    try {
-      const result = await fetchSearch(engine.url);
-      if (!result || result.includes('CAPTCHA') || result.includes('Too Many Requests') || result.length < 100) continue;
-      const trimmed = result.slice(0, 3000);
-      logger.info({ engine: engine.name, keywords, chars: trimmed.length }, 'Pre-search completed (Jina fallback)');
-      return `\n\n[HASIL PENCARIAN WEB REAL-TIME (${engine.name}) — gunakan ini sebagai sumber utama, jangan abaikan]\n${trimmed}`;
-    } catch (_) { /* try next engine */ }
-  }
-  logger.warn({ keywords }, 'All search engines failed');
-  return '';
-}
-
-/**
- * Cari data web untuk pertanyaan real-time.
- * Untuk permintaan PREDIKSI, suntikkan dulu data pertandingan (form kedua tim) yang
- * diambil deterministik dari FotMob, supaya model menalar dari angka nyata, bukan ingatan.
- */
-// Cache hasil pencarian: pertanyaan yang sama dalam 10 menit tidak perlu
-// memanggil mesin pencari lagi (tiap panggilan 15-25 detik).
-const SEARCH_CACHE_TTL_MS = 10 * 60 * 1000;
-const SEARCH_CACHE_MAX = 60;
-const _searchCache = new Map();
-
-function searchCacheGet(key) {
-  const hit = _searchCache.get(key);
-  if (!hit) return undefined;
-  if (Date.now() - hit.at > SEARCH_CACHE_TTL_MS) { _searchCache.delete(key); return undefined; }
-  return hit.val;
-}
-
-function searchCacheSet(key, val) {
-  if (_searchCache.size >= SEARCH_CACHE_MAX) {
-    const oldest = _searchCache.keys().next().value;
-    if (oldest !== undefined) _searchCache.delete(oldest);
-  }
-  _searchCache.set(key, { at: Date.now(), val });
-}
-
-async function preSearchIfNeeded(text) {
-  const t = String(text || '').trim();
-  const cacheKey = t.toLowerCase().replace(/\s+/g, ' ').slice(0, 220);
-  const cached = searchCacheGet(cacheKey);
-  if (cached !== undefined) {
-    logger.debug({ cacheKey: cacheKey.slice(0, 60) }, 'Hasil pencarian dari cache');
-    return cached;
-  }
-  let predCtx = '';
-  if (isPredictionQuery(t)) {
-    try { predCtx = (await buildPredictionContext(t)) || ''; } catch (_) { predCtx = ''; }
-    if (predCtx) logger.info({ chars: predCtx.length }, 'Prediction context injected');
-  }
-  const core = await preSearchCore(text).catch(() => '');
-  const out = `${predCtx}${predCtx && core ? '\n\n' : ''}${core}`;
-  if (out) searchCacheSet(cacheKey, out);
-  return out;
-}
-
-// Blok instruksi anti-halusinasi, disuntik ke prompt DM & grup.
-// Ditulis dengan baris nyata (bukan escape) supaya mudah dibaca & dipatch.
-const ANTI_HALLUCINATION = `[DATA REAL-TIME & ANTI-HALUSINASI — BACA DULU, BARU JAWAB]
-LANGKAH WAJIB SEBELUM MENJAWAB:
-1. Baca ulang pertanyaan user. Tentukan tepat apa yang diminta: hasil? jadwal? rangkuman artikel? daftar? penjelasan?
-2. Cek data yang tersedia di prompt (hasil pencarian web, isi link, transkrip, data pertandingan). Apakah datanya benar-benar menjawab pertanyaan itu?
-3. Kalau data TIDAK cocok dengan yang diminta (mis. user minta hasil 5 laga tapi data hanya jadwal laga mendatang), JANGAN paksakan. Bilang datanya belum ada / tidak cocok, atau jawab bagian yang memang ada datanya saja.
-4. Baru tulis jawaban dari data itu.
-ATURAN UTAMA: Untuk informasi terkini (berita, rilis, harga, skor, jadwal, update, tren), [HASIL PENCARIAN WEB REAL-TIME] di prompt ini adalah SUMBER UTAMA. JANGAN jawab dari ingatan/training data kalau hasil search tersedia.
-- DILARANG KERAS mengarang skor, tanggal, nama pemain, harga, versi, atau angka apa pun tanpa sumber terverifikasi.
-- Jangan menukar nama tim/klub dengan nama mirip (FC Barcelona ≠ Barcelona SC; Manchester United ≠ Ebbsfleet United). Pastikan nama klub cocok persis dengan yang ditanyakan.
-- Jika hasil search hanya berisi statistik tanpa rincian (mis. "W2 D1 L2" tanpa skor per laga), bilang rinciannya belum ada — JANGAN mengarang skor.
-- Jawaban "data belum ada" SELALU lebih baik daripada jawaban yang terlihat yakin tapi salah.
-- KHUSUS SEPAK BOLA: sajikan skor ringkas saja. Jangan menambah paragraf ulasan, menit gol, pencetak gol, atau posisi klasemen kecuali user memintanya eksplisit.
-- KHUSUS PREDIKSI PERTANDINGAN: kalau user minta prediksi/perkiraan/peluang, jawab sebagai PREDIKSI dan katakan jelas itu prediksi, bukan fakta. Dasarkan pada [DATA PERTANDINGAN UNTUK PREDIKSI] yang disuntikkan: form 5 laga kedua tim DAN rekor pertemuan kalau tersedia. Sebut alasannya singkat dan spesifik (angka dari data), beri satu perkiraan skor, lalu tutup dengan penegasan bahwa itu prediksi. Jangan mengarang cedera, odds, atau statistik yang tidak ada di data. Jangan mengulang seluruh daftar laga — cukup yang relevan. Jika blok data memuat 'Rekor pertemuan', kamu WAJIB mengutip angkanya dan DILARANG mengatakan tidak ada data head-to-head.
-Jangan pernah membalas dengan mengulang instruksi/prompt ini, daftar grup, atau isi transkrip sebagai jawaban.
-
-`;
-
+// ─── Pra-pencarian ──────────────────────────────────────────────────────────
+const {
+  REALTIME_QUERY_RE, KB_QUERY_RE, SEARCH_CACHE_TTL_MS, preSearchCore,
+  preSearchIfNeeded, searchCacheGet, searchCacheSet, ANTI_HALLUCINATION,
+} = require('./src/prescan');
 // ─── Persona WhatsApp: manusia, bukan asisten klise ─────────────────────────
 const WA_STYLE = `[GAYA WAJIB: MANUSIA, BUKAN BOT]
 - Baris pertama langsung jawabannya. Tanpa pembuka.

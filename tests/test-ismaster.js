@@ -8,8 +8,12 @@ const grab = (re) => {
   return m[0];
 };
 
+// Nomor master dibaca dari modul konfigurasi asli, bukan dipotong dari
+// index.js: konfigurasi sudah pindah ke src/config.js.
+const { MASTER_NUMBER } = require('../src/config');
+
 const parts = [
-  grab(/const MASTER_NUMBER = '[^']*';/),
+  `const MASTER_NUMBER = ${JSON.stringify(MASTER_NUMBER)};`,
   grab(/const MASTER_LIDS = new Set\(\[[^\]]*\]\);/),
   grab(/const lidPhoneCache = new Map\(\);/),
   grab(/const LID_CACHE_MAX = \d+;/),
