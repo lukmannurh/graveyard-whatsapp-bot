@@ -45,10 +45,10 @@ dijalankan di macOS atau Windows sungguhan. Container tetap Linux; bedanya hanya
 jaringan, jadi pakai `docker-compose.desktop.yml`. Langkah:
 [docs/DOCKER-DESKTOP.md](docs/DOCKER-DESKTOP.md).
 
-**4. Laptop Linux atau WSL, tanpa Docker.** `scripts/install.sh` sudah dicoba di
-Ubuntu 24.04 dan Alpine 3.21 bersih di dalam container, belum di laptop nyata.
-Cocok untuk uji coba. Untuk produksi, laptop tidur dan koneksi putus mematikan
-sesi WhatsApp.
+**4. Laptop Linux atau WSL, tanpa Docker.** Diuji di Ubuntu 24.04 bersih dan
+Alpine 3.21 bersih, di dalam container: `install.sh` selesai, `--self-test`
+`ok:true`, uji murni 13/13. Belum dicoba di laptop nyata. Cocok untuk uji coba;
+untuk produksi, laptop tidur dan koneksi putus mematikan sesi WhatsApp.
 
 **5. Windows asli tanpa WSL.** Tidak didukung. Kode memakai perintah shell gaya
 Unix dan biner Linux. Pakai WSL atau Docker Desktop.
@@ -68,7 +68,8 @@ jalan. Yang mati: jawaban AI, ringkasan tautan, pencarian web.
 - `ffmpeg` dan `ffprobe` untuk stiker video, kompresi, dan `.split`.
 - Python 3.12 dengan `yt-dlp` (unduhan) dan `ddgs` (pencarian web).
 - `pdftotext` dari `poppler-utils` untuk membaca PDF.
-- `sharp` dan `better-sqlite3` lewat `npm ci`; keduanya modul native.
+- `sharp` dan `better-sqlite3` lewat `npm ci`; keduanya modul native, jadi
+  `build-essential` dan `python3` diperlukan bila prebuild tidak tersedia.
 
 Opsional: Hermes Agent dan router model untuk fitur AI, pm2 atau systemd untuk
 penjagaan proses, token worker Luke bila dipakai.
@@ -85,8 +86,12 @@ cp .env.example .env         # isi ROUTER_API_KEY
 node index.js                # atau: pm2 start index.js --name wa-bridge
 ```
 
-Skrip menolak Node di bawah 20 dan mencetak cara memasang Node 22. Ini nyata
-terjadi di Ubuntu 24.04, yang repo-nya masih mengirim Node 18.
+Skrip memeriksa dua hal sebelum memasang dependensi, dan mencetak perintah
+perbaikan bila kurang:
+
+- Node di bawah 20. Repo Ubuntu 24.04 masih mengirim Node 18.
+- Alat build: `make`, `g++`, `python3`. Modul native (`better-sqlite3`, `sharp`)
+  dikompilasi bila prebuild tidak tersedia.
 
 **Docker.**
 
