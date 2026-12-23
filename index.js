@@ -1556,6 +1556,7 @@ let hermesQueue = Promise.resolve();
 // Pemotongan balasan, ekstraksi keluaran Hermes, dan tebak bahasa: src/reply.js
 const { MAX_REPLY_CHARS, capReply, extractHermesAnswer, langHint, stripMarkdown } = require('./src/reply');
 const { wibNow, wibTime, wibStamp, wibFull } = require('./src/time-wib');
+const { runDeterministicChain } = require('./src/deterministic-chain');
 
 // ─── Janitor anak Hermes yang bocor (proses python yatim) ───────────────────
 // execFile timeout mengirim SIGTERM, tapi python CLI bisa mengabaikannya dan
@@ -4161,87 +4162,37 @@ async function handleMessage(sock, msg, type) {
 
     // Only reply if there's text content (atau gambar polos yang auto-analisa)
     if (hasCaption || bareImage) {
-      // Perintah langsung "status" — laporan kesehatan bridge, tanpa AI
-      try {
-        const statusReply = await tryHandleStatus(text);
-        if (statusReply) {
-          await sock.sendMessage(chatId, { text: statusReply }, { quoted: msg });
-          storeAgentReply(chatId, statusReply);
-          logger.info({ chatId }, 'Status command executed');
-          return;
-        }
-      } catch (err) {
-        logger.error({ err }, 'Status handler failed, continuing to AI');
-      }
-
-      // Perintah langsung "keluar grup ..." — dieksekuti bridge secara deterministik, tanpa AI
-      try {
-        const leaveReply = await tryHandleGroupLeave(sock, text);
-        if (leaveReply) {
-          await sock.sendMessage(chatId, { text: leaveReply }, { quoted: msg });
-          storeAgentReply(chatId, leaveReply);
-          logger.info({ chatId }, 'Group-leave command executed');
-          return;
-        }
-      } catch (err) {
-        logger.error({ err }, 'Group-leave handler failed, continuing to AI');
-      }
-
-      // Perintah langsung "rangkum/summary grup ..." — dieksekusi bridge + AI
-      try {
-        await sock.sendPresenceUpdate('composing', chatId).catch(() => {});
-        const summaryReply = await tryHandleGroupSummary(sock, text);
-        if (summaryReply) {
-          await sock.sendMessage(chatId, { text: summaryReply }, { quoted: msg });
-          storeAgentReply(chatId, summaryReply);
-          try { await sock.sendPresenceUpdate('paused', chatId); } catch (_) {}
-          logger.info({ chatId }, 'Group-summary command executed');
-          return;
-        }
-        try { await sock.sendPresenceUpdate('paused', chatId); } catch (_) {}
-      } catch (err) {
-        logger.error({ err }, 'Group-summary handler failed, continuing to AI');
-      }
-
-      // Perintah langsung "export/data grup ..." — dieksekusi bridge secara deterministik
-      try {
-        const exportReply = await tryHandleGroupExport(sock, text);
-        if (exportReply) {
-          await sock.sendMessage(chatId, { text: exportReply }, { quoted: msg });
-          storeAgentReply(chatId, exportReply);
-          logger.info({ chatId }, 'Group-export command executed');
-          return;
-        }
-      } catch (err) {
-        logger.error({ err }, 'Group-export handler failed, continuing to AI');
-      }
-
-      // Gerbang intent lokal (SQLite/Node): pesan ditarik, kemampuan, daftar grup, status
-      try {
-        const localReply = await tryHandleLocalIntents(sock, text, chatId, { isGroup: false });
-        if (localReply) {
-          await sock.sendMessage(chatId, { text: localReply }, { quoted: msg });
-          storeAgentReply(chatId, localReply);
-          logger.info({ chatId, handler: 'local-intent' }, 'Local intent answered (no LLM)');
-          return;
-        }
-      } catch (err) {
-        logger.error({ err }, 'Local-intent handler failed, continuing to AI');
-      }
-
-      // Pertandingan (skor/hasil/jadwal): jawab dari data FotMob, bukan tebakan LLM
-      try {
-        const { text: footballReply, kickoff } = await tryAnswerFootballWithMeta(text);
-        if (footballReply) {
-          const sent = await sock.sendMessage(chatId, { text: footballReply }, { quoted: msg });
-          storeAgentReply(chatId, footballReply);
-          scheduleKickoffTicker(sock, chatId, sent && sent.key, footballReply, kickoff, { logger, hooks: kickoffTickerHooks });
-          logger.info({ chatId, chars: footballReply.length }, 'Football answer sent (deterministic)');
-          return;
-        }
-      } catch (err) {
-        logger.error({ err }, 'Football handler failed, continuing to AI');
-      }
+      // Urutan jalur deterministik sebelum AI. Modul: src/deterministic-chain.js
+      const handledDeterministik = await runDeterministicChain({
+        sock, msg, chatId, text, logger,
+        onReply: (r) => storeAgentReply(chatId, r),
+        steps: [
+          { name: 'status', run: async () => tryHandleStatus(text) },
+          { name: 'group-leave', run: async () => tryHandleGroupLeave(sock, text) },
+          {
+            name: 'group-summary',
+            run: async () => {
+              try { await sock.sendPresenceUpdate('composing', chatId); } catch (_) {}
+              const r = await tryHandleGroupSummary(sock, text);
+              try { await sock.sendPresenceUpdate('paused', chatId); } catch (_) {}
+              return r;
+            },
+          },
+          { name: 'group-export', run: async () => tryHandleGroupExport(sock, text) },
+          { name: 'local-intent', run: async () => tryHandleLocalIntents(sock, text, chatId, { isGroup: false }) },
+          {
+            name: 'football',
+            run: async () => {
+              const { text: footballReply, kickoff } = await tryAnswerFootballWithMeta(text);
+              return footballReply ? { text: footballReply, kickoff } : null;
+            },
+            onSent: async ({ sent, out }) => {
+              scheduleKickoffTicker(sock, chatId, sent && sent.key, out.text, out.kickoff, { logger, hooks: kickoffTickerHooks });
+            },
+          },
+        ],
+      });
+      if (handledDeterministik) return;
 
       try {
         await sock.sendPresenceUpdate('composing', chatId);

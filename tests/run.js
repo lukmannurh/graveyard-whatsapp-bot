@@ -18,6 +18,7 @@ const pola = args.find(a => !a.startsWith('--')) || 'test-';
 
 // Uji yang hanya memakai modul Node standar dan modul di src/.
 const PURE = new Set([
+    'test-chain.cjs',
     'test-extract.cjs',
     'test-ismaster.js',
     'test-menu-dl.cjs',
