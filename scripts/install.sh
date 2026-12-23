@@ -15,9 +15,40 @@ cd "$REPO"
 say "repo: $REPO"
 
 # ── Node ────────────────────────────────────────────────────────────────────
-command -v node >/dev/null 2>&1 || die "node tidak ada. Pasang Node 20 atau 22 lebih dulu."
+cara_pasang_node() {
+  cat >&2 <<'TUTUP'
+Cara memasang Node 20 atau 22:
+
+  Debian/Ubuntu (Node bawaan repo sering 18):
+    curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
+    sudo apt-get install -y nodejs
+
+  Fedora:
+    sudo dnf module install nodejs:22
+
+  Arch:
+    sudo pacman -S nodejs npm
+
+  Tanpa hak root (nvm):
+    curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.1/install.sh | bash
+    . "$HOME/.nvm/nvm.sh" && nvm install 22
+
+Setelah itu ulangi: bash scripts/install.sh
+TUTUP
+}
+
+if ! command -v node >/dev/null 2>&1; then
+  echo "GAGAL: node tidak ada." >&2
+  cara_pasang_node
+  exit 1
+fi
+
 NODE_MAJOR="$(node -p 'process.versions.node.split(".")[0]')"
-[ "$NODE_MAJOR" -ge 20 ] || die "Node $NODE_MAJOR terlalu tua. Butuh Node 20 atau lebih baru."
+if [ "$NODE_MAJOR" -lt 20 ]; then
+  echo "GAGAL: Node $NODE_MAJOR terlalu tua. Butuh Node 20 atau lebih baru." >&2
+  cara_pasang_node
+  exit 1
+fi
 say "ok: node $(node -v)"
 
 # ── Dependensi Node ─────────────────────────────────────────────────────────
