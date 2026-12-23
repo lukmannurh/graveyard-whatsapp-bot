@@ -166,14 +166,10 @@ qemu kadang mati dengan SIGILL). Branch `main` dilindungi dua status check wajib
 
 ## Keamanan
 
-- `auth-state/` adalah kredensial sesi. Siapa pun yang memilikinya bisa memakai
-  nomor ini. Jangan masuk repo, jangan dibagikan.
-- `.env` berisi token. Jangan masuk repo.
-- Satu nomor, satu socket. Dua proses dengan `auth-state/` sama akan saling
-  memutus, termasuk pm2 dan container yang berjalan bersamaan.
-- Repo publik. Jangan tambahkan nomor pribadi, token, atau tangkapan layar.
-
-Rincian: [SECURITY.md](SECURITY.md).
+`auth-state/` adalah kunci nomor ini. Siapa pun yang memegangnya bisa membuka sesi
+tanpa kode pairing. `.env` berisi token. Keduanya tidak boleh masuk repo atau
+dibagikan. Satu nomor hanya satu soket; dua proses dengan `auth-state/` sama akan
+saling memutus. Rincian: [SECURITY.md](SECURITY.md).
 
 ## Struktur
 
