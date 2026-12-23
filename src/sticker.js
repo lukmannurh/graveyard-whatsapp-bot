@@ -13,6 +13,7 @@
  */
 
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { execFile } = require('child_process');
 const { promisify } = require('util');
@@ -25,7 +26,7 @@ const MAX_STATIC = 100 * 1024;
 const MAX_ANIM = 500 * 1024;
 const MAX_SECONDS = 10;
 const MAX_INPUT_BYTES = 48 * 1024 * 1024;
-const TMP_ROOT = process.env.STICKER_TMP_DIR || '/home/agentuser/.hermes/cache/scratch/sticker';
+const TMP_ROOT = process.env.STICKER_TMP_DIR || path.join(os.tmpdir(), 'graveyard-whatsapp-bot', 'sticker');
 const STATIC_QUALITIES = [88, 80, 72, 64, 56, 48, 40, 32, 24, 16];
 const VIDEO_ATTEMPTS = [
   { quality: 70, fps: 15 },
