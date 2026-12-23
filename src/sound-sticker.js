@@ -53,7 +53,8 @@ function copyBytes(val, buf, pos) {
 
 const run = promisify(execFile);
 
-const TMP_ROOT = process.env.STICKER_TMP_DIR || '/home/agentuser/.hermes/cache/scratch/sticker';
+const os = require('os');
+const TMP_ROOT = process.env.STICKER_TMP_DIR || path.join(os.tmpdir(), 'graveyard-whatsapp-bot', 'sound-sticker');
 const AUDIO_MAX_BYTES = 900 * 1024;   // di bawah ambang 1 MB yang dilaporkan
 const AUDIO_MAX_SECONDS = 20;
 const AUDIO_BITRATES = ['48k', '32k', '24k', '16k'];

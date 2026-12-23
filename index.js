@@ -3309,7 +3309,7 @@ async function startSock() {
 // tinggal di satu tempat, dan bisa diuji tanpa memotong badan fungsi di sini.
 const { parseStickerCommand } = require('./src/sticker-command');
 /** Direktori kerja sementara untuk potong audio stiker. */
-const STICKER_TMP = process.env.STICKER_TMP_DIR || '/home/agentuser/.hermes/cache/scratch/sticker';
+const STICKER_TMP = process.env.STICKER_TMP_DIR || path.join(require('os').tmpdir(), 'graveyard-whatsapp-bot', 'sound-sticker');
 
 /**
  * Kirim stiker + audio ke satu JID.

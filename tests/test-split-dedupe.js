@@ -20,7 +20,7 @@ Module._load = function (req, parent, isMain) {
   return origLoad.apply(this, arguments);
 };
 
-const { tryHandleSplitCommand } = require('/home/agentuser/wa-bridge/split-handler.js');
+const { tryHandleSplitCommand } = require('../src/split-handler');
 
 const sent = [];
 const sock = {
