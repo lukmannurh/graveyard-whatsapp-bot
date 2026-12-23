@@ -3412,13 +3412,9 @@ async function startSock() {
  *  - Media sumber: lampiran pesan itu sendiri, atau media yang dikutip.
  *  - Gagal -> pemberitahuan lewat DM, bukan grup.
  */
-const STICKER_CMD_RE = /^[.!\/](s|sticker|stiker|ss|sound|stikerudio|stickerudio)$/i;
-/** Flag matikan audio otomatis: -noaudio / --noaudio / -na */
-const NO_AUDIO_RE = /^--?(noaudio|na|mute|tanpasuara)$/i;
-// "-pad" memaksa mode bingkai penuh (transparan di tepi) alih-alih crop 1:1.
-const STICKER_PAD_RE = /^--?(pad|fit|bingkai|full)$/i;
-// "-1versi" meminta satu hasil saja (versi smart crop). Default: dua versi.
-const SINGLE_VERSION_RE = /^--?(1versi|satu|single|1x)$/i;
+// Parser perintah stiker ada di src/sticker-command.js. Regex dan aturan token
+// tinggal di satu tempat, dan bisa diuji tanpa memotong badan fungsi di sini.
+const { parseStickerCommand } = require('./src/sticker-command');
 /** Direktori kerja sementara untuk potong audio stiker. */
 const STICKER_TMP = process.env.STICKER_TMP_DIR || '/home/agentuser/.hermes/cache/scratch/sticker';
 
@@ -3478,35 +3474,12 @@ async function sendSoundSticker({ sock, jid, sticker, isAnimated, audioBuffer, q
 }
 
 async function tryHandleStickerCommand({ sock, msg, text, chatId, groupChat, senderJid, logger }) {
+  const parsedCmd = parseStickerCommand(text);
+  if (!parsedCmd) return false;
+  const { token, wantAudio, stickerFit, singleVersion } = parsedCmd;
   const raw = String(text || '').trim();
-  if (!raw) return false;
-  // Caption sering diawali mention ("@112391190778076 .s") — WhatsApp mengirim
-  // mention sebagai "@<angka>", sedangkan di layar tampil sebagai nama bot.
-  // Tanpa pembersihan ini token pertama adalah mention, bukan perintah, dan
-  // perintahnya tidak pernah dikenali (laporan 28 Okt 2026: teman kirim foto
-  // dengan caption "@Graveyard BOT .s" -> bot diam).
-  const cleaned = raw
-    .replace(/@\d{5,}/g, ' ')
-    .replace(/@\S+/g, ' ')
-    .replace(/[\u200b-\u200f\u2068-\u206f]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-  const tokens = cleaned.split(' ').filter(Boolean);
-  if (!tokens.length) return false;
-  const cmdIdx = tokens.findIndex((t) => STICKER_CMD_RE.test(t));
-  // Perintah wajib jadi token pertama. Mention sudah dibuang di atas, jadi
-  // caption "@bot .s" berakhir di indeks 0. Kalimat lain yang cuma menyebut
-  // ".s" di tengah ("halo .s") tidak boleh memicu konversi.
-  // Diperlonggar ke 5 token: ".s -1versi" butuh ruang untuk token keempat.
-  if (cmdIdx !== 0 || tokens.length > 5) return false;
-  const token = tokens[cmdIdx];
-  // Mode yang diminta, dihitung SEKALI. Dipakai untuk fingerprint dan untuk
-  // pemilihan engine. Dua tempat harus memakai nilai sama, kalau tidak
-  // dedupe dan pembuatan stiker bisa berbeda pendapat.
-  const flagTokens = tokens.filter((t) => t !== token);
-  const wantAudio = !flagTokens.some((t) => NO_AUDIO_RE.test(t));
-  const stickerFit = flagTokens.some((t) => STICKER_PAD_RE.test(t)) ? 'pad' : 'crop';
-  const singleVersion = flagTokens.some((t) => SINGLE_VERSION_RE.test(t));
+  // Mode yang diminta dihitung SEKALI di parser. Dipakai untuk fingerprint
+  // dan pemilihan engine. Dua tempat harus memakai nilai sama.
   const WANT_MEDIA_MODE = [
     wantAudio ? 'audio' : 'noaudio',
     stickerFit,

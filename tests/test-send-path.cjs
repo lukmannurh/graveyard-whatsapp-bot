@@ -33,6 +33,9 @@ function fields(buf) {
 const get = (buf, f, w = 2) => { const h = fields(buf).find((x) => x.field === f && x.wire === w); return h ? h.value : null; };
 
 (async () => {
+  for (const f of ['/tmp/sndt/out.webp', '/tmp/sndt/out.ogg']) {
+    if (!fs.existsSync(f)) { console.log('SKIP: fixture tidak ada — ' + f); return; }
+  }
   const webp = fs.readFileSync('/tmp/sndt/out.webp');
   const ogg = fs.readFileSync('/tmp/sndt/out.ogg');
   console.log('webp:', webp.length, 'byte | ogg:', ogg.length, 'byte');

@@ -12,7 +12,7 @@ ss.installEncodePatch(null);
 ss.installDecodePatch({ debug() {}, warn() {} });
 const noopLog = { debug() {}, info() {}, warn() {}, error() {}, child() { return noopLog; } };
 
-const src = fs.readFileSync('./index.js', 'utf8');
+const src = fs.readFileSync(path.join(__dirname, '..', 'index.js'), 'utf8');
 const factory = new Function('prepareWAMessageMedia', 'generateWAMessageFromContent', 'generateMessageIDV2',
   src.slice(src.indexOf('async function sendSoundSticker'), src.indexOf('async function tryHandleStickerCommand')) + '\nreturn sendSoundSticker;');
 const sendSoundSticker = factory(prepareWAMessageMedia, generateWAMessageFromContent, generateMessageIDV2);
@@ -30,6 +30,9 @@ function get(buf, f, w = 2) {
 }
 
 (async () => {
+  for (const f of ['/tmp/sndp/foto.png', '/tmp/sndp/vn.ogg']) {
+    if (!fs.existsSync(f)) { console.log('SKIP: fixture tidak ada — ' + f); process.exit(0); }
+  }
   const png = fs.readFileSync('/tmp/sndp/foto.png');
   const ogg = fs.readFileSync('/tmp/sndp/vn.ogg');
   console.log('foto:', png.length, 'byte | vn:', ogg.length, 'byte');

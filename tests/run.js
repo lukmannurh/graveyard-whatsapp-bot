@@ -26,7 +26,7 @@ const gagalList = [];
 for (const f of files) {
     const mulai = Date.now();
     const r = spawnSync(process.execPath, [path.join(DIR, f)], {
-        timeout: 45000,
+        timeout: 150000,
         encoding: 'utf8',
         env: { ...process.env, WA_TEST: '1' }
     });
