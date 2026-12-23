@@ -1,0 +1,30 @@
+# Rahasia dan sesi: JANGAN pernah masuk repo.
+.env
+.env.*
+!.env.example
+auth-state/
+*.session
+wa-session-usage.json
+
+# Dependensi dan cache
+node_modules/
+__pycache__/
+*.pyc
+
+# Arsip lokal dan berkas mati
+*.bak
+*.bak-*
+.deleted/
+*.log
+*.log.*
+
+# Data runtime
+*.db
+*.db-journal
+*.db-wal
+*.sqlite
+tmp/
+
+# Sisa unduhan dan berkas berbahaya
+.mp3/
+*.DANGEROUS
