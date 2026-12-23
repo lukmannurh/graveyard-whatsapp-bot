@@ -36,8 +36,21 @@ import shutil
 import sys
 from datetime import datetime
 
-RECV = os.path.expanduser(
-    "~/wa-bridge/node_modules/@whiskeysockets/baileys/lib/Socket/messages-recv.js")
+def _baileys_file(name):
+    """Cari berkas Baileys relatif ke repo ini, lalu jatuh ke path lama.
+
+    Dulu path ditulis mati ~/wa-bridge. Akibatnya patch gagal senyap saat repo
+    dipasang di folder lain, termasuk di CI. postinstall menelan galat itu
+    dengan exit 0, jadi tidak ada yang sadar patch tidak terpasang.
+    """
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    candidate = os.path.join(repo, 'node_modules', '@whiskeysockets', 'baileys',
+                             'lib', 'Socket', name)
+    if os.path.exists(candidate):
+        return candidate
+    return os.path.expanduser(f"~/wa-bridge/node_modules/@whiskeysockets/baileys/lib/Socket/{name}")
+
+RECV = _baileys_file('messages-recv.js')
 
 MARKER = "CB:status drop"
 
