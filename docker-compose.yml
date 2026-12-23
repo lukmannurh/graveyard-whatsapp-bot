@@ -14,6 +14,9 @@ services:
     image: graveyard-whatsapp-bot:1.1
     container_name: wa-bridge
     restart: unless-stopped
+    # Jalankan sebagai pemilik folder data di host. Isi WA_UID dan WA_GID di
+    # .env dengan hasil `id -u` dan `id -g`. Tanpa ini, SQLite gagal menulis.
+    user: "${WA_UID:-1000}:${WA_GID:-1000}"
     init: true
     # Jaringan host: bot hanya menghubungi keluar, dan router 9Router biasanya
     # mendengarkan di 127.0.0.1 mesin induk. Tanpa mode ini, alamat itu tidak
@@ -26,8 +29,7 @@ services:
       WA_AUTH_DIR: /auth
       WA_MEDIA_TMP: /tmp/wa-media
       LOG_LEVEL: ${LOG_LEVEL:-info}
-    # Proses di container berjalan sebagai uid 1000. Direktori host harus
-    # dapat ditulis uid itu: sudo chown -R 1000:1000 data auth-state
+    # Direktori host harus dapat ditulis WA_UID di atas.
     volumes:
       - ./data:/data
       - ./auth-state:/auth

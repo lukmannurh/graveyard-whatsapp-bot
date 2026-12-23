@@ -31,7 +31,27 @@ function firstExisting(candidates) {
     return null;
 }
 
-const HOME = path.resolve(envStr('WA_HOME', os.homedir()));
+/**
+ * Direktori rumah. Saat container dijalankan dengan --user tanpa entri passwd,
+ * os.homedir() mengembalikan '/', dan semua turunannya jatuh ke akar yang
+ * tidak bisa ditulis. Nilai '/' atau kosong dianggap tidak diketahui.
+ */
+function resolveHome() {
+    for (const cand of [process.env.WA_HOME, process.env.HOME, (() => { try { return os.homedir(); } catch (_) { return null; } })()]) {
+        if (cand && String(cand).trim() && String(cand).trim() !== '/') return String(cand).trim();
+    }
+    // Wadah data container biasanya writable; /tmp selalu writable.
+    for (const cand of [process.env.WA_DATA_DIR, '/data', '/tmp']) {
+        if (cand && fs.existsSync(cand) && canWrite(cand)) return cand;
+    }
+    return '/tmp';
+}
+
+function canWrite(dir) {
+    try { fs.accessSync(dir, fs.constants.W_OK); return true; } catch (_) { return false; }
+}
+
+const HOME = path.resolve(resolveHome());
 // Basis direktori sementara. /tmp dipakai bila ada supaya path sama di
 // shell mana pun; TMPDIR yang berbeda antar proses tidak boleh menggeser path.
 const TMP_BASE = fs.existsSync('/tmp') ? '/tmp' : os.tmpdir();

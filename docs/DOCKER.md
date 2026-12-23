@@ -47,15 +47,26 @@ langsung tersambung tanpa kode.
 - `./data` — basis data pesan, antrian Drive, media.
 - `./auth-state` — sesi WhatsApp, berkas mode 600.
 
-Proses di dalam container berjalan sebagai uid 1000. Direktori host harus
-dapat ditulis uid itu:
+Container harus berjalan dengan uid yang sama seperti pemilik dua folder itu.
+Kalau tidak, SQLite berhenti dengan `SQLITE_READONLY_DIRECTORY`. Isi di `.env`:
 
-```bash
-sudo chown -R 1000:1000 data auth-state
+```
+WA_UID=1002
+WA_GID=1003
 ```
 
-Kalau uid 1000 di host sudah dipakai pengguna lain, isi `user: "1000:1000"`
-di compose atau ganti `adduser -u` di Dockerfile.
+Nilai itu hasil `id -u` dan `id -g` di host. Compose memakai keduanya pada
+baris `user:`. Uji cepat:
+
+```bash
+docker compose run --rm bot node index.js --self-test
+```
+
+Kalau `--self-test` mencetak `"ok":true`, izin sudah benar.
+
+Di dalam image, `HOME` diarahkan ke `/data` supaya direktori cache tidak
+jatuh ke akar yang tidak bisa ditulis. `src/paths.js` juga menolak `HOME="/"`
+sebagai nilai sah.
 
 ## Satu sesi, satu nomor
 

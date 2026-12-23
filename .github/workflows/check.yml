@@ -40,3 +40,31 @@ jobs:
       - name: Uji penuh
         run: node tests/run.js
         timeout-minutes: 20
+
+  docker:
+    name: image docker (x86_64)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: docker build --target runtime -t bot:ci .
+      - name: Pemeriksaan mandiri di dalam image
+        run: docker run --rm bot:ci node index.js --self-test
+      - name: Uji murni di dalam image
+        run: docker run --rm bot:ci node tests/run.js --murni
+      - name: Alat media tersedia
+        run: docker run --rm bot:ci sh -c "ffmpeg -version | head -1 && yt-dlp --version"
+
+  docker-arm64:
+    name: image docker (arm64, emulasi)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - name: Build arm64
+        run: |
+          docker buildx build --platform linux/arm64 --target runtime \
+            --load -t bot:arm64 .
+      - name: Pemeriksaan mandiri arm64
+        run: docker run --rm --platform linux/arm64 bot:arm64 node index.js --self-test
