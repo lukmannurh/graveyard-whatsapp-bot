@@ -22,6 +22,8 @@ jobs:
           for f in src/*.js src/*.cjs tests/*.cjs tests/*.js; do node --check "$f"; done
       - name: Lint
         run: npx --yes eslint@9 index.js "src/**/*.js" "src/**/*.cjs" "tests/**/*.cjs" "tests/**/*.js" --quiet
+      - name: Cek skrip shell
+        run: for f in scripts/*.sh; do bash -n "$f"; done
       - name: Uji murni
         run: node tests/run.js --murni
 

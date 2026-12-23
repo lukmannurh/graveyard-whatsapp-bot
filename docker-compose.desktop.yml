@@ -1,0 +1,50 @@
+# Compose untuk Docker Desktop: macOS dan Windows.
+#
+# Bedanya dengan docker-compose.yml hanya jaringan. Docker Desktop tidak
+# mendukung network_mode: host, jadi bot memakai jaringan bridge dan mencapai
+# mesin induk lewat host.docker.internal.
+#
+# Syarat yang tidak bisa dihindari: router model harus mendengarkan di alamat
+# yang terlihat dari container. Router yang hanya mengikat 127.0.0.1 tidak
+# terjangkau. Ubah bind router ke 0.0.0.0, atau isi ROUTER_ENDPOINT dengan
+# alamat LAN mesin router.
+#
+# Berkas ini belum diuji di macOS atau Windows. Yang diuji hanya Linux.
+#
+# Pakai:
+#   docker compose -f docker-compose.desktop.yml up -d --build
+
+services:
+  bot:
+    build:
+      context: .
+      target: runtime
+    image: graveyard-whatsapp-bot:1.2
+    container_name: wa-bridge
+    restart: unless-stopped
+    init: true
+    env_file:
+      - .env
+    environment:
+      WA_DATA_DIR: /data
+      WA_AUTH_DIR: /auth
+      WA_MEDIA_TMP: /tmp/wa-media
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      ROUTER_ENDPOINT: ${ROUTER_ENDPOINT:-http://host.docker.internal:20128/v1/chat/completions}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./data:/data
+      - ./auth-state:/auth
+    stop_grace_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    healthcheck:
+      test: ["CMD", "node", "index.js", "--self-test"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 120s

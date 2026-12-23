@@ -115,3 +115,52 @@ Tidak ada langkah pasang Node, ffmpeg, atau python.
   Versi ini lebih tua dari rilis terbaru. Cukup untuk stiker dan unduhan
   umum. Perbarui dengan `apk add -u yt-dlp` di Dockerfile bila situs target
   menolak versi lama.
+
+## Kesehatan dan pemulihan otomatis
+
+Healthcheck menjalankan `--self-test` tiap 60 detik. Ini memeriksa path, DB,
+dan modul tanpa membuka socket WhatsApp.
+
+Penting: Docker **tidak** me-restart container yang statusnya unhealthy.
+Kebijakan `restart: unless-stopped` hanya berlaku saat proses keluar. Untuk
+menutup celah itu, ada skrip penjaga:
+
+```bash
+sudo WA_CONTAINER=wa-bridge bash scripts/docker-watchdog.sh
+```
+
+Skrip menjalankan ulang container yang unhealthy dan membiarkan yang sehat.
+Akses socket Docker wajib. Tanpa akses, skrip keluar dengan kode 2 dan pesan
+jelas, bukan diam.
+
+Timer systemd opsional:
+
+```ini
+[Unit]
+Description=Penjaga container wa-bridge
+
+[Service]
+Type=oneshot
+Environment=WA_CONTAINER=wa-bridge
+ExecStart=/usr/bin/bash /opt/graveyard-whatsapp-bot/scripts/docker-watchdog.sh
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Pasang timer `OnUnitActiveSec=5min` bila ingin berjalan berkala.
+
+## macOS dan Windows
+
+Docker Desktop tidak mendukung `network_mode: host`. Pakai berkas kedua:
+
+```bash
+docker compose -f docker-compose.desktop.yml up -d --build
+```
+
+Berkas itu memakai jaringan bridge dan `host.docker.internal`. Syaratnya,
+router model harus mendengarkan di alamat yang terlihat dari container. Router
+yang hanya mengikat `127.0.0.1` tidak terjangkau. Ubah bind router ke
+`0.0.0.0`, atau isi `ROUTER_ENDPOINT` dengan alamat LAN.
+
+Berkas ini belum diuji di macOS atau Windows.

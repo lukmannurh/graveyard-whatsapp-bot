@@ -11,7 +11,7 @@ services:
       # Ganti ke runtime-slim bila ffmpeg dan yt-dlp tidak dipakai. Image
       # turun dari 547 MB ke 318 MB, fitur stiker dan unduhan mati.
       target: runtime
-    image: graveyard-whatsapp-bot:1.1
+    image: graveyard-whatsapp-bot:1.2
     container_name: wa-bridge
     restart: unless-stopped
     # Jalankan sebagai pemilik folder data di host. Isi WA_UID dan WA_GID di
