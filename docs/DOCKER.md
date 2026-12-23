@@ -163,7 +163,7 @@ router model harus mendengarkan di alamat yang terlihat dari container. Router
 yang hanya mengikat `127.0.0.1` tidak terjangkau. Ubah bind router ke
 `0.0.0.0`, atau isi `ROUTER_ENDPOINT` dengan alamat LAN.
 
-Berkas ini belum diuji di macOS atau Windows.
+Berkas ini belum diuji di macOS atau Windows. Langkah lengkap: [DOCKER-DESKTOP.md](DOCKER-DESKTOP.md).
 
 ## Fitur Hermes dan Google di dalam container
 

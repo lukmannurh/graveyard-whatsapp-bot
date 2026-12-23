@@ -272,7 +272,8 @@ docker compose up -d --build
 docker compose logs -f bot | grep -A4 "PAIRING CODE"
 ```
 
-Panduan Docker: [docs/DOCKER.md](docs/DOCKER.md).
+Panduan Docker: [docs/DOCKER.md](docs/DOCKER.md). Untuk macOS dan Windows:
+[docs/DOCKER-DESKTOP.md](docs/DOCKER-DESKTOP.md).
 
 Venv Python terpisah. Jangan pakai python sistem:
 
