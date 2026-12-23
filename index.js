@@ -3,6 +3,12 @@
 // WAJIB paling awal: VPS ini punya IPv6 yang tidak bisa keluar (curl -6 ke
 // mmg.whatsapp.net gagal 26 ms), sedangkan Node 20+ "verbatim" + Happy Eyeballs
 // mencoba IPv6 lebih dulu -> unduhan media berakhir ETIMEDOUT. Paksa IPv4.
+
+// Berkas sesi WhatsApp dibuat Baileys saat runtime. Umask warisan proses
+// (002 di VPS ini) membuat berkas baru 664, artinya terbaca pengguna lain.
+// Dikunci di sini supaya kredensial tidak pernah lahir dengan izin longgar.
+process.umask(0o077);
+
 const dns = require('dns');
 try { dns.setDefaultResultOrder('ipv4first'); } catch (_) { /* Node lama */ }
 // Node 20+ menyalakan Happy Eyeballs (autoSelectFamily): IPv4 & IPv6 dicoba
