@@ -40,21 +40,20 @@ encode ffmpeg nyata, kode pairing dari volume kosong, SIGTERM rapi, healthcheck,
 `docker compose`, watchdog pemulihan, dan sesi WhatsApp asli. Build arm64 lolos
 di CI lewat emulasi qemu.
 
-**3. macOS dan Windows lewat Docker Desktop.** Konfigurasi tersedia, belum
-dijalankan di macOS atau Windows sungguhan. Container tetap Linux; bedanya hanya
-jaringan, jadi pakai `docker-compose.desktop.yml`. Langkah:
+**3. macOS dan Windows lewat Docker Desktop.** Container tetap Linux; bedanya
+hanya jaringan, jadi pakai `docker-compose.desktop.yml`. Langkah:
 [docs/DOCKER-DESKTOP.md](docs/DOCKER-DESKTOP.md).
 
 **4. Laptop Linux atau WSL, tanpa Docker.** Diuji di Ubuntu 24.04 bersih dan
 Alpine 3.21 bersih, di dalam container: `install.sh` selesai, `--self-test`
-`ok:true`, uji murni 13/13. Belum dicoba di laptop nyata. Cocok untuk uji coba;
-untuk produksi, laptop tidur dan koneksi putus mematikan sesi WhatsApp.
+`ok:true`, uji murni 13/13. Cocok untuk uji coba; untuk produksi, laptop tidur
+dan koneksi putus mematikan sesi WhatsApp.
 
 **5. Windows asli tanpa WSL.** Tidak didukung. Kode memakai perintah shell gaya
 Unix dan biner Linux. Pakai WSL atau Docker Desktop.
 
-**6. Raspberry Pi.** Build arm64 lolos di CI, belum dijalankan di Pi sungguhan.
-ffmpeg berat untuk CPU kecil; RAM 1 GB kemungkinan tidak cukup untuk video.
+**6. Raspberry Pi.** Build arm64 lolos di CI. ffmpeg berat untuk CPU kecil;
+RAM 1 GB kemungkinan tidak cukup untuk video.
 
 Butuh OpenClaw? Tidak. Mesin jawab AI adalah Hermes Agent lewat CLI `hermes`.
 
@@ -198,19 +197,6 @@ sana. Modul fitur di `src/`, skrip Python di `src/python/`, uji tidak di akar
 dan tidak ikut produksi.
 
 Alur satu pesan dan aturan lapisan: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
-
-## Batasan yang belum diuji
-
-- macOS dan Windows belum dijalankan sungguhan. Docker Desktop baru disiapkan.
-- Raspberry Pi belum dicoba. Hanya build arm64 yang lolos di CI.
-- Kiriman media nyata lewat WhatsApp setelah refactor handler belum diuji.
-- Voice note masuk tidak dibaca sebagai perintah.
-- Laptop Linux dan WSL belum dicoba di perangkat nyata.
-
-## Catatan
-
-- Bot tidak menjawab obrolan biasa di grup. Hanya perintah; AI khusus master.
-- Hasil unduhan dan stiker dikirim lewat DM supaya grup tidak penuh.
 
 ## Lisensi
 
