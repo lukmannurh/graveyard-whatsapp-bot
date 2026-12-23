@@ -6,7 +6,9 @@ Hermes Agent sebagai mesin jawab.
 
 Repo: https://github.com/lukmannurh/graveyard-whatsapp-bot
 
-Riwayat bot versi lama ada di branch `legacy-2025`.
+Riwayat bot versi lama disimpan sebagai tag `arsip-bot-2025`, bukan branch.
+Branch terpisah tanpa riwayat bersama hanya memunculkan tombol compare yang tidak
+berguna di GitHub.
 
 ## Fitur
 
@@ -178,6 +180,9 @@ src/
   sports-utils.js        data pertandingan
   countdown-ticker.js    hitung mundur acara
   backtest-prediction.js uji model prediksi
+  reply.js               potong balasan, buang markdown, tebak bahasa, ekstrak keluaran Hermes
+  sticker-command.js     parser perintah .s dan flag-nya
+  time-wib.js            format waktu WIB untuk prompt, transkrip, dan nama berkas
   webp-duration.cjs      baca durasi animasi WebP
   python/
     downloader.py        pengunduh berbasis yt-dlp

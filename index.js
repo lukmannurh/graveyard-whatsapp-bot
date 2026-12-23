@@ -505,7 +505,6 @@ const WA_STYLE = `[GAYA WAJIB: MANUSIA, BUKAN BOT]
 - AKURASI: jawab hanya dari data di prompt ini. Jangan menambah detail yang tidak ada di sumber.
 - BAHASA: ikuti bahasa pesan pengirim.`;
 
-
 function factRule() {
   return `[FAKTA DUNIA — WAJIB DIVERIFIKASI, SUMBER GANDA]
 - Sekarang: ${wibNow()} WIB. Ini "hari ini". Jangan pakai tanggal dari ingatanmu sebagai tanggal sekarang.
@@ -586,23 +585,6 @@ function bumpSessionUsage(baseSession, chars) {
   saveSessionUsage(map);
   const name = entry.gen > 1 ? `${baseKey}-r${entry.gen}` : baseKey;
   return { session: name, rotated, tokens };
-}
-
-function wibNow() {
-  // Format: YYYY-MM-DD HH:mm:ss WIB (presisi tinggi untuk prompt AI)
-  const d = new Date();
-  const parts = new Intl.DateTimeFormat('sv-SE', {
-    timeZone: 'Asia/Jakarta',
-    year: 'numeric', month: '2-digit', day: '2-digit',
-    hour: '2-digit', minute: '2-digit', second: '2-digit',
-    hour12: false,
-  }).formatToParts(d);
-  const get = (type) => parts.find((p) => p.type === type)?.value || '';
-  return `${get('year')}-${get('month')}-${get('day')} ${get('hour')}:${get('minute')}:${get('second')}`;
-}
-
-function wibTime() {
-  return new Date().toLocaleTimeString('id-ID', { timeZone: 'Asia/Jakarta', hour12: false });
 }
 
 function extractSenderNumber(jid) {
@@ -1571,77 +1553,9 @@ function withTimeout(promise, ms, fallback = null) {
 // Semua pemanggilan WAJIB diserialkan lewat antrian ini.
 let hermesQueue = Promise.resolve();
 
-/**
- * Ekstrak jawaban dari stdout CLI Hermes — KETAT.
- * Percobaan pertama (longgar) pernah mengirim echo prompt + banner sesi ke user
- * sebagai "jawaban" (14.630 karakter). Sekarang: hanya teks di antara header
- * "☤ Hermes" dan garis pemisah; tanpa header = null (biar fallback yang jawab).
- */
-const MAX_REPLY_CHARS = 3500;
-const PROMPT_ECHO_MARKERS = [
-  '[KAPABILITAS YANG SUDAH AKTIF',
-  '[Konteks grup]',
-  '[Pesan WhatsApp dari Lukman',
-  'DAFTAR GRUP WHATSAPP YANG KAMU IKUTI',
-  'TRANSKRIP 40 PESAN TERAKHIR',
-];
-const NOISE_LINE = /^(↻\s*Resumed session|Model restored from session\b|Resume this session with:|Session:\s|Title:\s|Duration:\s|Messages:\s|Query:)/i;
-
-/** Petunjuk bahasa dari teks pengirim. Inggris vs Indonesia, heuristik kata fungsi. */
-function langHint(t) {
-  const s = String(t || '').toLowerCase();
-  const en = (s.match(/\b(the|is|are|was|were|what|who|whom|when|where|why|how|you|your|i|my|me|do|does|did|can|could|should|would|not|and|of|to|in|on|for|with|this|that|there|have|has|it|its)\b/g) || []).length;
-  const id = (s.match(/\b(yang|di|ke|dari|apa|siapa|kapan|dimana|mana|gimana|bagaimana|kok|kan|sih|dong|aja|aku|kamu|gue|gw|itu|ini|boleh|nggak|gak|tidak|sudah|belum|juga|banget|sama|buat|dengan|untuk)\b/g) || []).length;
-  if (en >= 2 && en > id) return 'en';
-  return 'id';
-}
-
-function capReply(text) {
-  const s = String(text || '').trim();
-  if (s.length <= MAX_REPLY_CHARS) return s;
-  // Potong di batas baris supaya tautan tidak terbelah di tengah.
-  let cut = s.slice(0, MAX_REPLY_CHARS);
-  const nl = cut.lastIndexOf('\n');
-  cut = nl > MAX_REPLY_CHARS * 0.6 ? cut.slice(0, nl) : cut.replace(/\s+\S*$/, '');
-  // Buang token terakhir bila itu tautan yang terbelah.
-  cut = cut.replace(/\s*https?:\/\/\S*$/, '');
-  return `${cut.trimEnd()}\n\n(dipotong, terlalu panjang)`;
-}
-
-function extractHermesAnswer(out) {
-  const text = String(out || '').replace(/\r/g, '');
-  // Dua bentuk header yang pernah muncul:
-  //   1) kotak  : "╭─ ☤ Hermes ─────╮"
-  //   2) polos  : "☤ Hermes" lalu garis "─────"
-  // Bentuk kotak ditutup "╰─────╯", bentuk polos ditutup "─────".
-  let body = null;
-  const boxed = text.match(/^[^\n]*☤\s*Hermes[^\n]*\n([\s\S]*?)\n[^\n]*╰─{5,}[^\n]*$/m);
-  if (boxed) {
-    body = boxed[1];
-  } else {
-    const plain = text.match(/☤\s*Hermes[^\n]*\n([\s\S]*?)\n─{10,}/);
-    if (plain) body = plain[1];
-  }
-  if (body === null) return null;
-  // Buang sisa garis kotak di tepi jawaban.
-  const lines = body.split('\n');
-  // Baris pembuka kotak (kalau ada) dan baris yang isinya hanya garis.
-  if (lines.length && /[╭│]/.test(lines[0]) && !/[a-zA-Z0-9]/.test(lines[0])) lines.shift();
-  const ans = lines
-    .filter((line) => {
-      const t = line.trim();
-      // Buang baris garis kotak ("───", "│", "╰──╯"), tapi SIMPAN baris kosong
-      // sebagai pemisah paragraf.
-      return t === '' || !/^[│╭╰─]+$/.test(t);
-    })
-    .map((line) => line.replace(/^│\s?/, '').replace(/\s?│$/, ''))
-    .filter((line) => !NOISE_LINE.test(line.trim()))
-    .join('\n')
-    .trim();
-  if (!ans) return null;
-  if (PROMPT_ECHO_MARKERS.some((k) => ans.includes(k))) return null;
-  return capReply(ans);
-}
+// Pemotongan balasan, ekstraksi keluaran Hermes, dan tebak bahasa: src/reply.js
+const { MAX_REPLY_CHARS, capReply, extractHermesAnswer, langHint, stripMarkdown } = require('./src/reply');
+const { wibNow, wibTime, wibStamp, wibFull } = require('./src/time-wib');
 
 // ─── Janitor anak Hermes yang bocor (proses python yatim) ───────────────────
 // execFile timeout mengirim SIGTERM, tapi python CLI bisa mengabaikannya dan
@@ -1775,7 +1689,6 @@ function execHermesOnce(prompt, imagePath, session = HERMES_WA_SESSION_NAME) {
     return res;
   })();
 }
-
 
 async function runHermesWithRetry(prompt, imagePath, session = HERMES_WA_SESSION_NAME) {
   for (let attempt = 1; attempt <= 8; attempt += 1) {
@@ -2098,16 +2011,6 @@ async function tryHandleGroupLeave(sock, text) {
  * Returns reply string or null if not a summary command.
  */
 /** Format Date -> 'YYYY-MM-DD HH:mm:ss' WIB, sama seperti kolom messages.timestamp */
-function wibStamp(d = new Date()) {
-  const parts = new Intl.DateTimeFormat('sv-SE', {
-    timeZone: 'Asia/Jakarta',
-    year: 'numeric', month: '2-digit', day: '2-digit',
-    hour: '2-digit', minute: '2-digit', second: '2-digit',
-    hour12: false,
-  }).formatToParts(d);
-  const g = (t) => parts.find((p) => p.type === t)?.value || '00';
-  return `${g('year')}-${g('month')}-${g('day')} ${g('hour')}:${g('minute')}:${g('second')}`;
-}
 
 /** Render satu baris pesan DB jadi teks transkrip. */
 function renderTranscriptRow(r, sock) {
@@ -2153,10 +2056,6 @@ function isDeletedQuery(text) {
 }
 
 /** Timestamp WIB penuh; kosong -> penanda jujur. */
-function wibFull(v) {
-  const s = String(v || '').trim();
-  return s ? `${s} WIB` : '(tidak tercatat)';
-}
 
 /** Teks pesan atau keterangan media (untuk "Isi Pesan"). */
 function describeDeletedContent(row) {
@@ -3055,16 +2954,6 @@ async function sanitizeLinkText(text) {
 /** Dipakai sebelum kirim: cek tautan, lalu bersihkan markdown. */
 async function finalizeReply(text) {
   return stripMarkdown(await sanitizeLinkText(text));
-}
-
-function stripMarkdown(text) {
-  if (!text) return text;
-  return text
-    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '$1 ($2)') // [teks](url) → teks (url)
-    .replace(/\*\*(.+?)\*\*/g, '$1')   // **bold** → bold
-    .replace(/\*(.+?)\*/g, '$1')        // *bold* → bold
-    .replace(/__(.+?)__/g, '$1')        // __italic__ → italic
-    .replace(/_(.+?)_/g, '$1');         // _italic_ → italic
 }
 
 /**
@@ -4254,6 +4143,11 @@ async function handleMessage(sock, msg, type) {
     }
 
     const hasCaption = !!(text && text.trim());
+    // Jenis media sudah dihitung lebih awal (earlyMediaType). Tanpa alias ini
+    // seluruh cabang media memanggil variabel yang tidak ada: ReferenceError
+    // "mediaType is not defined" pada setiap kiriman media di DM
+    // (log 23 Des 2026 11:13, msgId 3EB059767BE1ECB21C2688).
+    const mediaType = earlyMediaType;
     // Media tanpa caption: gambar -> otomatis dianalisa (vision);
     // video/audio/dokumen -> konfirmasi tersimpan + link GDrive (deterministik)
     const bareImage = !hasCaption && mediaType === 'imageMessage';
