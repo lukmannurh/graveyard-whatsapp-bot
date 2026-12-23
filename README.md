@@ -7,6 +7,10 @@ memakai Hermes Agent sebagai mesin jawab untuk pertanyaan.
 Repo ini menggantikan `graveyard-bot` lama. Riwayat lama disimpan di branch
 `legacy-2025`.
 
+## Repo
+
+https://github.com/lukmannurh/graveyard-whatsapp-bot
+
 ## Fitur
 
 Perintah publik (siapa saja di grup boleh pakai):
