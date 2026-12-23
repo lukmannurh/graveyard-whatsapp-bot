@@ -1,0 +1,16 @@
+.git
+.gitignore
+.github
+node_modules
+auth-state
+data
+wa-data
+*.bak*
+__pycache__
+*.pyc
+*.log
+.mp3
+.DANGEROUS
+tmp
+tests/fixtures/*.mp4
+tests/fixtures/*.webp

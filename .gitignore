@@ -28,3 +28,4 @@ tmp/
 # Sisa unduhan dan berkas berbahaya
 .mp3/
 *.DANGEROUS
+data/

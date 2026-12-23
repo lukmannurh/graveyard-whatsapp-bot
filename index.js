@@ -4384,350 +4384,36 @@ async function downloadMediaWithRetry(sock, msg, attempts = 3) {
   throw lastErr;
 }
 
-async function handleMedia(sock, msg, msgId, chatId, senderNumber, text, timestamp, mediaType) {
-  try {
-    // Disk guard: kalau disk >90% penuh dan masih ada antrean retry Drive,
-    // tahan unduhan baru. Pengirim WAJIB diberi tahu — dulu media hilang
-    // diam-diam dan pengguna tidak tahu apa pun.
-    const tmpUsage = getMediaDiskUsagePercent();
-    if (tmpUsage > 90 && gdriveRetryQueue.length > 0) {
-      logger.warn({ tmpUsage, retryQueue: gdriveRetryQueue.length }, 'Disk >90% dengan antrean retry, unduhan ditahan');
-      storeTextMessage(msgId, chatId, senderNumber, text || `[media:${mediaType}:skipped-disk-full]`, timestamp, msg.pushName);
-      const dmJid = `${senderNumber}@s.whatsapp.net`;
-      try {
-        await sock.sendMessage(dmJid, { text: 'Penyimpanan server sedang penuh. Media ini belum disimpan. Coba kirim ulang nanti.' }, { quoted: msg });
-      } catch (_) {}
-      return;
-    }
-
-    // Simpan node mentah LEBIH DULU bila ini view-once. Tanpa langkah ini,
-    // kegagalan unduh atau restart proses membuat media hilang permanen:
-    // URL view-once berumur pendek dan payload tidak disimpan di mana pun.
-    const _isVOearly = !!(msg._isViewOnce || isViewOnceMedia(msg.message?.[mediaType]));
-    if (_isVOearly) stashViewOnceNode(msg, msgId, mediaType);
-
-    // Download media (retry: URL view-once berumur pendek)
-    const buffer = await downloadMediaWithRetry(sock, msg, 3);
-
-    // Dedupe berdasarkan isi: media yang sama bisa datang lagi lewat kutipan
-    // (pesan teks yang mengutip foto sekali lihat) atau lewat echo balasan bot.
-    const contentHash = require('crypto').createHash('sha256').update(buffer).digest('hex');
-    const prior = mediaHashCache.get(contentHash);
-    if (prior && Date.now() - prior.ts < 6 * 60 * 60 * 1000) {
-      logger.info({ msgId, duplicateOf: prior.fileName, gdriveId: prior.gdriveId }, 'Media identik sudah terarsip — duplikat dilewati');
-      insertMsg.run({
-        message_id: msgId,
-        chat_id: chatId,
-        sender_number: senderNumber,
-        text: text || `[media:${mediaType}]`,
-        gdrive_file_id: prior.gdriveId,
-        is_deleted: 0,
-        timestamp: timestamp,
-        push_name: msg.pushName || '',
-      });
-      return;
-    }
-
-    // Determine filename — format seragam:
-    //   <Nama_Grup_atau_Pengirim>_<YYYY-MM-DD_HH-mm-ss>_<ID_Media>.<ext>
-    // Nama asli WhatsApp tidak dipakai langsung (bisa mengandung path traversal);
-    // semua bagian disanitasi di media-naming.js.
-    const mediaMsg = msg.message[mediaType] || {};
-    // Flag view-once bisa datang dari wrapper ATAU dari node media (Baileys 7).
-    const isVO = !!(msg._isViewOnce || isViewOnceMedia(mediaMsg));
-    let ext = extFromMime(mediaMsg.mimetype, 'bin');
-    const nameExt = String(mediaMsg.fileName || '').split('.').pop().toLowerCase();
-    if (/^[a-z0-9]{2,5}$/.test(nameExt)) ext = nameExt;
-    const owner = await mediaOwnerName(sock, chatId, senderNumber, msg.pushName);
-    const fileName = buildMediaName({
-      who: owner,
-      timestamp,
-      id: msgId,
-      ext,
-      tag: isVO ? 'view-once' : '',
-    });
-    const localPath = path.join(MEDIA_TMP_DIR, fileName);
-    if (isVO) logger.info({ msgId }, 'Menyimpan media view-once dengan tag [VIEW-ONCE]');
-
-    // Write to temp
-    fs.writeFileSync(localPath, buffer);
-    logger.info({ fileName, size: buffer.length }, 'Media downloaded to temp');
-
-    // Simpan salinan persisten SEMUA media (vision gambar/video + re-analisa)
-    // Tidak ada lagi purge langsung: file bertahan maks 24 jam, lalu job retention
-    // menghapusnya. Salinan permanen sudah aman di Google Drive.
-    const persistPath = path.join(VISION_MEDIA_DIR, fileName);
-    let persistOk = false;
-    try {
-      fs.copyFileSync(localPath, persistPath);
-      persistOk = true;
-    } catch (copyErr) {
-      logger.warn({ err: copyErr }, 'Failed to persist media copy');
-    }
-    const cachePath = persistOk ? persistPath : localPath;
-    if (mediaType === 'imageMessage') {
-      recentMediaCache.set(chatId, { path: cachePath, timestamp: Date.now() });
-      logger.info({ cachePath }, 'Image cached for vision');
-    } else if (mediaType === 'videoMessage') {
-      recentVideoCache.set(chatId, { path: cachePath, timestamp: Date.now() });
-      logger.info({ cachePath }, 'Video cached for analysis');
-    }
-
-    // Upload to Google Drive — masuk ke Media/<hari>/<Grup|Pribadi - nama>/
-    const mediaFolderId = await resolveMediaFolder(chatId, owner);
-    const gdriveId = await uploadToGDrive(localPath, fileName, mediaFolderId);
-
-    if (gdriveId) {
-      logger.info({ gdriveId, fileName }, 'Uploaded to GDrive');
-      // Media sudah aman di Drive: berkas simpanan view-once tidak diperlukan lagi.
-      if (_isVOearly) {
-        try {
-          const stashPath = path.join(VIEWONCE_DIR, `${msgId}.json`);
-          if (fs.existsSync(stashPath)) fs.unlinkSync(stashPath);
-        } catch (_) { /* biarkan, akan dibersihkan oleh batas umur */ }
-      }
-      mediaHashCache.set(contentHash, { gdriveId, fileName, ts: Date.now() });
-      if (mediaHashCache.size > 500) {
-        const oldest = mediaHashCache.keys().next().value;
-        mediaHashCache.delete(oldest);
-      }
-      // Store with gdrive_file_id
-      insertMsg.run({
-        message_id: msgId,
-        chat_id: chatId,
-        sender_number: senderNumber,
-        text: text || `[media:${mediaType}]`,
-        gdrive_file_id: gdriveId,
-        is_deleted: 0,
-        timestamp: timestamp,
-        push_name: msg.pushName || '',
-      });
-    } else {
-      logger.warn({ fileName }, 'GDrive upload returned no ID, queuing for retry');
-      // Enqueue for retry instead of silently losing the upload
-      if (gdriveRetryQueue.length < GDRIVE_RETRY_MAX) {
-        gdriveRetryQueue.push({
-          filePath: localPath, fileName, msgId, chatId,
-          storedPath: stashForRetry(localPath, msgId),
-          senderNumber, text: text || `[media:${mediaType}]`, timestamp,
-          pushName: msg.pushName || '', attempts: 0, folderId: mediaFolderId,
-        });
-        logger.info({ msgId, queueSize: gdriveRetryQueue.length }, 'Added to GDrive retry queue');
-        saveGdriveQueue();
-      } else {
-        logger.warn({ msgId }, 'GDrive retry queue full, storing without upload');
-      }
-      insertMsg.run({
-        message_id: msgId,
-        chat_id: chatId,
-        sender_number: senderNumber,
-        text: text || `[media:${mediaType}]`,
-        gdrive_file_id: null,
-        is_deleted: 0,
-        timestamp: timestamp,
-        push_name: msg.pushName || '',
-      });
-    }
-
-    // Process retry queue after each media handling attempt
-    await processGdriveRetryQueue();
-
-    // Semua media dipertahankan sampai masa retensi (24 jam), lalu job cleanup menghapus
-    setTimeout(() => {
-      try { fs.unlinkSync(localPath); } catch (_) {}
-      if (persistOk) { try { fs.unlinkSync(persistPath); } catch (_) {} }
-      const imgEntry = recentMediaCache.get(chatId);
-      if (imgEntry && (imgEntry.path === localPath || imgEntry.path === persistPath)) recentMediaCache.delete(chatId);
-      const vidEntry = recentVideoCache.get(chatId);
-      if (vidEntry && (vidEntry.path === localPath || vidEntry.path === persistPath)) recentVideoCache.delete(chatId);
-    }, MEDIA_CACHE_TTL);
-    logger.debug({ localPath, persistPath }, 'Media kept for retention window');
-  } catch (err) {
-    logger.error({ err, msgId, viewOnce: !!msg._isViewOnce, mediaType }, 'Media handling failed');
-    // Masih simpan metadata tanpa media; bedakan penanda untuk view-once.
-    const marker = msg._isViewOnce ? '[VIEW-ONCE:gagal-unduh]' : '[media:error]';
-    storeTextMessage(msgId, chatId, senderNumber, text || marker, timestamp, msg.pushName);
-  }
-}
+// Penanganan media pindah ke src/handlers/media.js. Semua dependensi
+// diberikan di sini, jadi modul itu bisa diuji tanpa WhatsApp.
+const { createMediaHandler } = require('./src/handlers/media');
+const handleMedia = createMediaHandler({
+  fs, path, logger,
+  insertMsg, storeTextMessage,
+  getMediaDiskUsagePercent,
+  gdriveRetryQueue, GDRIVE_RETRY_MAX, stashForRetry, saveGdriveQueue, processGdriveRetryQueue,
+  isViewOnceMedia, stashViewOnceNode,
+  downloadMediaWithRetry,
+  mediaHashCache,
+  extFromMime, mediaOwnerName, buildMediaName,
+  MEDIA_TMP_DIR, VISION_MEDIA_DIR, VIEWONCE_DIR, MEDIA_CACHE_TTL,
+  recentMediaCache, recentVideoCache,
+  resolveMediaFolder, uploadToGDrive,
+});
 
 // ─── Handle Delete Events ────────────────────────────────────────────────────
-async function handleDelete(deletion) {
-  // deletion can be { keys: [...] } or individual key objects
-  const keys = deletion.keys || [deletion];
-  for (const key of keys) {
-    await handleDeleteByKey(key);
-  }
-}
-
-const processedRevokes = new Set(); // dedupe: revoke bisa datang 2x (upsert + update stub)
-async function handleDeleteByKey(key) {
-  const msgId = key?.id;
-  if (!msgId) return;
-  if (processedRevokes.has(msgId)) {
-    logger.debug({ msgId }, 'Revoke duplikat diabaikan');
-    return;
-  }
-  processedRevokes.add(msgId);
-  if (processedRevokes.size > 1000) {
-    const first = processedRevokes.values().next().value;
-    processedRevokes.delete(first);
-  }
-
-  const existing = getMsg.get(msgId);
-  if (!existing) {
-    logger.debug({ msgId }, 'Delete event for unknown message');
-    return;
-  }
-
-  // Race: pesan media bisa masih dalam proses unduh/upload saat revoke datang
-  // (media butuh 2-10 dtk). Tunggu maks 15 dtk sampai gdrive_file_id terisi,
-  // supaya notifikasi langsung membawa media, bukan "(kosong/tanpa teks)".
-  let row = existing;
-  if (!row.gdrive_file_id && /\[media:/.test(row.text || '')) {
-    for (let i = 0; i < 10; i += 1) {
-      await new Promise((r) => setTimeout(r, 1500));
-      const again = getMsg.get(msgId);
-      if (again?.gdrive_file_id) { row = again; break; }
-    }
-  }
-
-  // Mark as deleted in DB
-  try { markDeleted.run(wibNow(), msgId); } catch (err) { logger.warn({ msgId, err: err.message }, 'markDeleted failed'); }
-  logger.info({ msgId, chat: row.chat_id }, 'Message marked as deleted');
-
-  // Anti-delete: media yang sudah terunduh TIDAK dihapus. Beri label [DITARIK]
-  // pada berkas Drive dan salinan lokal supaya tetap bisa diaudit.
-  try {
-    if (row.gdrive_file_id) {
-      const info = await gdriveFileInfo(row.gdrive_file_id);
-      const newName = markRevoked((info && info.name) || `media_${msgId}`);
-      const ok = await renameGDriveFile(row.gdrive_file_id, newName);
-      logger.info({ msgId, gdriveId: row.gdrive_file_id, newName, ok }, 'Revoked media retained with [DITARIK] label');
-    }
-    try {
-      const hit = fs.readdirSync(VISION_MEDIA_DIR)
-        .find((n) => n.includes(msgId) && !n.startsWith('[DITARIK]'));
-      if (hit) {
-        fs.renameSync(path.join(VISION_MEDIA_DIR, hit), path.join(VISION_MEDIA_DIR, markRevoked(hit)));
-        logger.info({ msgId, local: hit }, 'Local media copy relabeled [DITARIK]');
-      }
-    } catch (_) { /* tidak ada salinan lokal */ }
-  } catch (err) {
-    logger.warn({ msgId, err: err.message }, 'Gagal memberi label [DITARIK]');
-  }
-
-  // Lookup nama grup dari cache (jika grup)
-  let locationName = row.chat_id;
-  if (isGroup(row.chat_id)) {
-    const cached = groupsCache.data?.byId?.[row.chat_id];
-    if (cached) {
-      locationName = cached.name;
-    } else if (globalSock) {
-      // Cache kosong (baru restart/TTL habis) -> ambil langsung dari API
-      try {
-        const data = await getGroupsData(globalSock);
-        locationName = data.byId?.[row.chat_id]?.name || row.chat_id;
-      } catch (_) { /* biarkan jatuh ke ID awal */ }
-    }
-  } else if (row.chat_id === MASTER_JID || isMaster(extractSenderNumber(row.chat_id))) {
-    locationName = 'DM Master';
-  }
-
-  const timeDeleted = wibNow();
-  const timeSent = row.timestamp || '(tidak tercatat)';
-
-  // Nama pengirim: push_name > kontak Baileys/DB > nomor ter-mask (bukan LID mentah)
-  let senderDisplay = row.push_name || '';
-  if (!senderDisplay) senderDisplay = resolveContactName(globalSock, row.sender_number);
-  if (/^\+?\d+$/.test(senderDisplay)) {
-    const digits = senderDisplay.replace(/^\+/, '');
-    if (digits.length > 8) senderDisplay = `+${digits.slice(0, 4)}…${digits.slice(-4)}`;
-  }
-
-  // Build notification text sesuai spesifikasi
-  let notifText = `PESAN DITARIK TERDETEKSI\n`;
-  notifText += `• Grup: ${locationName}\n`;
-  notifText += `• Pengirim: ${senderDisplay}\n`;
-  notifText += `• Waktu Dikirim: ${timeSent} WIB\n`;
-  notifText += `• Waktu Ditarik: ${timeDeleted} WIB\n`;
-
-  // Determine content: text or media link
-  const hasMedia = row.gdrive_file_id && row.gdrive_file_id !== 'null';
-  const caption = (row.text || '').replace(/^\[media:[\w]+\]/, '').trim();
-  if (hasMedia) {
-    notifText += `• Isi Pesan: [MEDIA — file terlampir]${caption ? ` — ${caption}` : ''}\n`;
-    notifText += `• Link GDrive: https://drive.google.com/file/d/${row.gdrive_file_id}/view`;
-  } else {
-    notifText += `• Isi Pesan: ${row.text && !/^\[media:/.test(row.text) ? row.text : '(kosong/tanpa teks)'}`;
-  }
-
-  // (Pengiriman ke Telegram sudah dimatikan atas permintaan master — hanya WA DM)
-
-  // Send to master via WhatsApp DM
-  if (globalSock) {
-    try {
-      await globalSock.sendMessage(MASTER_JID, { text: notifText });
-      logger.info({ msgId }, 'Anti-delete notification sent to master WA');
-
-      // If media exists, re-send the actual file from GDrive temp download
-      if (hasMedia) {
-        try {
-          const tmpRecover = path.join(MEDIA_TMP_DIR, `recover-${msgId}.bin`);
-
-          // Sumber utama: salinan lokal 24 jam (lebih andal daripada curl Drive,
-          // yang sering balas HTML confirm alih-alih isi file).
-          let recovered = false;
-          try {
-            const localHit = fs.readdirSync(VISION_MEDIA_DIR).find((n) => n.includes(msgId));
-            if (localHit) {
-              fs.copyFileSync(path.join(VISION_MEDIA_DIR, localHit), tmpRecover);
-              recovered = true;
-            }
-          } catch (_) { /* tidak ada salinan lokal */ }
-          // Fallback: unduh dari GDrive via google_api.py (tepat, bukan curl)
-          if (!recovered) {
-            const { execFileSync } = require('child_process');
-            try {
-              execFileSync(HERMES_PY, [GAPI_SCRIPT, 'drive', 'download', row.gdrive_file_id, '--output', tmpRecover], { timeout: 60000 });
-              recovered = fs.existsSync(tmpRecover) && fs.statSync(tmpRecover).size > 0;
-            } catch (e) { logger.warn({ err: e.message, msgId }, 'GDrive recovery download gagal'); }
-          }
-
-          if (recovered && fs.existsSync(tmpRecover) && fs.statSync(tmpRecover).size > 0) {
-            const ext = (row.text || '').match(/\[media:(\w+)\]/)?.[1] || 'file';
-            const mimeMap = { imageMessage: 'image/jpeg', videoMessage: 'video/mp4', audioMessage: 'audio/mpeg', documentMessage: 'application/octet-stream' };
-            const mime = mimeMap[ext] || 'application/octet-stream';
-
-            // Detect actual type from stored text tag
-            let echoSent;
-            if (ext === 'imageMessage') {
-              echoSent = await globalSock.sendMessage(MASTER_JID, { image: fs.readFileSync(tmpRecover), caption: 'Media yang ditarik (dipulihkan dari GDrive)' });
-            } else if (ext === 'videoMessage') {
-              echoSent = await globalSock.sendMessage(MASTER_JID, { video: fs.readFileSync(tmpRecover), caption: 'Media yang ditarik (dipulihkan dari GDrive)' });
-            } else if (ext === 'audioMessage') {
-              echoSent = await globalSock.sendMessage(MASTER_JID, { audio: fs.readFileSync(tmpRecover), mimetype: 'audio/mpeg' });
-            } else {
-              echoSent = await globalSock.sendMessage(MASTER_JID, { document: fs.readFileSync(tmpRecover), mimetype: mime, fileName: `recovered-${msgId}` });
-            }
-            // Catat id kiriman sendiri: echo fromMe-nya tidak boleh diarsipkan ulang.
-            if (echoSent?.key?.id) {
-              bridgeSentIds.add(echoSent.key.id);
-              if (bridgeSentIds.size > 500) bridgeSentIds.delete(bridgeSentIds.values().next().value);
-            }
-            logger.info({ msgId, gdriveId: row.gdrive_file_id }, 'Recovered media re-sent to master');
-          }
-
-          // Cleanup temp
-          try { fs.unlinkSync(tmpRecover); } catch (_) {}
-        } catch (mediaErr) {
-          logger.warn({ err: mediaErr, msgId }, 'Failed to recover and re-send media');
-        }
-      }
-    } catch (err) {
-      logger.error({ err, msgId }, 'Failed to send anti-delete to master WA');
-    }
-  }
-}
+// Penanganan pesan ditarik pindah ke src/handlers/delete.js.
+const { createDeleteHandler } = require('./src/handlers/delete');
+const { handleDelete, handleDeleteByKey } = createDeleteHandler({
+  fs, path, logger,
+  getMsg, markDeleted, wibNow,
+  gdriveFileInfo, markRevoked, renameGDriveFile,
+  VISION_MEDIA_DIR, MEDIA_TMP_DIR, HERMES_PY, GAPI_SCRIPT,
+  isGroup, getGroupsData, groupsCache,
+  MASTER_JID, isMaster, extractSenderNumber, resolveContactName,
+  bridgeSentIds,
+  getSock: () => globalSock,
+});
 
 // ─── Graceful Shutdown ───────────────────────────────────────────────────────
 // Jaring pengaman: TANPA ini, satu promise gagal (mis. media server ECONNRESET)
@@ -4753,6 +4439,29 @@ function setupShutdown() {
   };
   process.on('SIGINT', () => shutdown('SIGINT'));
   process.on('SIGTERM', () => shutdown('SIGTERM'));
+}
+
+// ─── Mode periksa mandiri ───────────────────────────────────────────────────
+// Dipakai healthcheck container dan pemeriksaan pemasangan baru. Tidak membuka
+// socket WhatsApp: cukup memastikan path, basis data, dan modul bisa dimuat.
+if (process.argv.includes('--self-test')) {
+  try {
+    paths.assertReady();
+    const tables = db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map((r) => r.name);
+    console.log(JSON.stringify({
+      ok: true,
+      node: process.version,
+      data: paths.DATA_DIR,
+      db: paths.DB_PATH,
+      auth: paths.AUTH_DIR,
+      tables,
+      missingOptional: paths.missingOptional(),
+    }));
+    process.exit(0);
+  } catch (err) {
+    console.error(JSON.stringify({ ok: false, error: err && err.message }));
+    process.exit(1);
+  }
 }
 
 // ─── Entry Point ─────────────────────────────────────────────────────────────

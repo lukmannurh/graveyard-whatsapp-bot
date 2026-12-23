@@ -81,9 +81,9 @@ lokasi repo, jadi bukan jalur yang mematahkannya. Jalur yang wajar adalah WSL.
 
 ### 5. Docker
 
-Status: tidak ada. Repo ini tidak menyertakan Dockerfile atau compose. Path
-sudah siap untuk container karena semuanya bisa diatur lewat variabel
-lingkungan. Yang belum ada hanya berkas Dockerfile dan compose-nya.
+Status: ada. `Dockerfile` dua target dan `docker-compose.yml`. Target
+`runtime` sekitar 330 MB dengan ffmpeg dan yt-dlp. Target `runtime-slim`
+sekitar 200 MB tanpa keduanya. Panduan: [docs/DOCKER.md](docs/DOCKER.md).
 
 ### 6. Raspberry Pi atau mesin kecil
 

@@ -45,7 +45,8 @@ const PY_WEB_TOOLS = paths.PY_WEB_TOOLS;
 const HERMES_PY = paths.PY_GOOGLE;
 
 const TELEGRAM_CHAT_ID = '460369261';
-const ROUTER_ENDPOINT = 'http://127.0.0.1:20128/v1/chat/completions';
+// Alamat router. Bisa diganti bila router ada di mesin lain atau di container.
+const ROUTER_ENDPOINT = process.env.ROUTER_ENDPOINT || 'http://127.0.0.1:20128/v1/chat/completions';
 // Model fallback 9Router. Alias lama `all-rounder` sudah tidak ada di katalog
 // (404/503). Default: provider river (DeepSeek) yang terbukti 200 ~0,5 s.
 const ROUTER_MODEL = process.env.ROUTER_MODEL || 'hermes-combo';

@@ -1,0 +1,41 @@
+# Compose untuk satu bot. Nyalakan dengan: docker compose up -d
+#
+# Dua berkas data yang harus bertahan:
+#   ./data        basis data pesan dan media
+#   ./auth-state  sesi WhatsApp. Jangan dibagi dua proses sekaligus.
+
+services:
+  bot:
+    build:
+      context: .
+      target: runtime
+    image: graveyard-whatsapp-bot:1.1
+    container_name: wa-bridge
+    restart: unless-stopped
+    init: true
+    # Jaringan host: bot hanya menghubungi keluar, dan router 9Router biasanya
+    # mendengarkan di 127.0.0.1 mesin induk. Tanpa mode ini, alamat itu tidak
+    # terjangkau dari dalam container.
+    network_mode: host
+    env_file:
+      - .env
+    environment:
+      WA_DATA_DIR: /data
+      WA_AUTH_DIR: /auth
+      WA_MEDIA_TMP: /tmp/wa-media
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    volumes:
+      - ./data:/data
+      - ./auth-state:/auth
+    stop_grace_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    healthcheck:
+      test: ["CMD", "node", "index.js", "--self-test"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 120s
