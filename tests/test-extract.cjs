@@ -4,35 +4,12 @@
  *  - kotak : "╭─ ☤ Hermes ──╮ ... ╰──╯"  (format sekarang)
  *  - polos : "☤ Hermes" lalu garis "────────" (format lama)
  * Plus: gema prompt harus ditolak, keluaran kosong harus null.
+ *
+ * Fungsi diimpor dari src/reply.js. Dulu uji ini memotong badan fungsi dari
+ * index.js, dan rusak saat fungsinya dipindah.
  */
 const fs = require('fs');
-const src = fs.readFileSync(__dirname + '/../index.js', 'utf8');
-
-const grabFn = (name) => {
-  const start = src.indexOf(`function ${name}(`);
-  if (start === -1) throw new Error(`fungsi ${name} tidak ada`);
-  let depth = 0;
-  let i = src.indexOf('{', start);
-  for (; i < src.length; i += 1) {
-    if (src[i] === '{') depth += 1;
-    else if (src[i] === '}') { depth -= 1; if (depth === 0) break; }
-  }
-  return src.slice(start, i + 1);
-};
-const grabConst = (name) => {
-  const m = src.match(new RegExp(`const ${name} = [^;]+;`));
-  if (!m) throw new Error(`konstanta ${name} tidak ada`);
-  return m[0];
-};
-
-const prelude = [
-  grabConst('MAX_REPLY_CHARS'),
-  grabConst('PROMPT_ECHO_MARKERS'),
-  grabConst('NOISE_LINE'),
-  src.match(/function capReply\([\s\S]*?\n\}/)[0],
-  grabFn('extractHermesAnswer'),
-].join('\n');
-const extract = new Function(`${prelude}\nreturn extractHermesAnswer;`)();
+const { extractHermesAnswer: extract } = require('../src/reply');
 
 const RULE = '─'.repeat(70);
 const boxed = [
