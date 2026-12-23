@@ -6,14 +6,37 @@ on:
   pull_request:
 
 jobs:
-  sintaks:
+  murni:
+    name: sintaks, lint, uji murni
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Cek sintaks semua berkas JS
+          cache: npm
+      - run: npm ci
+      - name: Cek sintaks
         run: |
           node --check index.js
           for f in src/*.js src/*.cjs tests/*.cjs tests/*.js; do node --check "$f"; done
+      - name: Lint
+        run: npx --yes eslint@9 index.js "src/**/*.js" "src/**/*.cjs" "tests/**/*.cjs" "tests/**/*.js" --quiet
+      - name: Uji murni
+        run: node tests/run.js --murni
+
+  media:
+    name: uji media (ffmpeg)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Pasang ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: npm ci
+      - name: Uji penuh
+        run: node tests/run.js
+        timeout-minutes: 20

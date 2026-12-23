@@ -191,8 +191,15 @@ src/
 scripts/
   pasang-*.py            patch Baileys: ack, guard stream, observasi status
 tests/
-  run.js                 pemanggil uji
+  run.js                 pemanggil uji, pilihan --murni
   test-*.cjs, test-*.js  uji per fitur
+docs/
+  ARCHITECTURE.md        lapisan, alur satu pesan, aturan yang tidak boleh dilanggar
+.github/workflows/
+  check.yml              CI: sintaks, lint, uji murni, uji media
+SECURITY.md              cara lapor, berkas terlarang, penanganan kunci
+CHANGELOG.md             riwayat versi
+eslint.config.mjs        aturan lint. no-undef berstatus error
 ```
 
 Aturan singkat:
@@ -237,8 +244,10 @@ pm2 startup            # ikuti perintah yang dicetak
 ## Uji
 
 ```bash
-npm test                 # sama dengan: node tests/run.js
+npm test                 # semua uji
+npm run test:murni       # hanya uji tanpa ffmpeg, sharp, atau Python
 node tests/run.js crop   # hanya berkas yang namanya memuat "crop"
+npm run lint             # ESLint. Butuh eslint terpasang global atau lewat npx
 ```
 
 Sebagian uji memanggil ffmpeg atau jaringan. Uji seperti itu bisa gagal di mesin

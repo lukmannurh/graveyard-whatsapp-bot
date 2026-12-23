@@ -2787,6 +2787,9 @@ ${extraContext || '(tidak ada)'}`;
 }
 
 async function callAI(userMessage, { history = [], extraContext = '', maxTokens = 4096, chatId = null, sock = null } = {}) {
+  // Timer pesan sela. Dideklarasikan di luar try supaya blok catch bisa
+  // mematikannya. Dulu const di dalam try, jadi catch tidak melihatnya.
+  let _interimTimer = null;
   try {
     const _LEGACY_SYSTEM_PROMPT = `Kamu adalah Luke, asisten AI pribadi milik Lukman Nur Hakim (panggilan: Lukman), berjalan sebagai agen WhatsApp live di server VPS miliknya.
 
@@ -2826,7 +2829,7 @@ FORMAT: JANGAN gunakan markdown (*bold*, _italic_, **bold**, header #, bullet -)
     // Graceful interim message: kalau AI >15 detik, kirim "Sedang memproses..."
     // supaya user tidak mengira bot mati. Hanya sekali per panggilan.
     let _interimSent = false;
-    const _interimTimer = (chatId && sock) ? setTimeout(async () => {
+    _interimTimer = (chatId && sock) ? setTimeout(async () => {
       try {
         await sock.sendMessage(chatId, { text: 'Sedang diproses...' });
         _interimSent = true;
@@ -2882,7 +2885,7 @@ FORMAT: JANGAN gunakan markdown (*bold*, _italic_, **bold**, header #, bullet -)
     return answer;
   } catch (err) {
     // Clear interim timer on error path too
-    try { if (typeof _interimTimer !== 'undefined' && _interimTimer) clearTimeout(_interimTimer); } catch (_) {}
+    try { if (_interimTimer) clearTimeout(_interimTimer); } catch (_) {}
     const timedOut = err && (err.name === 'TimeoutError' || err.name === 'AbortError');
     logger.error({
       err: { type: err && err.name, message: String(err && err.message).slice(0, 200) },
@@ -4320,6 +4323,10 @@ async function handleMessage(sock, msg, type) {
         // Konteks dinamis: daftar grup aktual
         const groupsData = await getGroupsData(sock);
         let aiReply = null;
+        // Hasil pra-pencarian web. Dideklarasikan di luar try: jalur cadangan
+        // 9Router di bawah memakainya, dan dulu variabelnya hanya hidup di
+        // dalam try sehingga jalur cadangan melempar ReferenceError.
+        let searchContext = '';
         // Refresh indikator "mengetik..." selama Hermes bekerja (bisa 20-60 detik)
         const presenceTimer = setInterval(() => {
           sock.sendPresenceUpdate('composing', chatId).catch(() => {});
@@ -4327,7 +4334,7 @@ async function handleMessage(sock, msg, type) {
         try {
           // Primary: Hermes Agent — otak penuh (tools, skills, memory), session persistent
           logger.info({ chatId, hasImage: !!dmImagePath }, 'Routing to Hermes agent...');
-          const searchContext = await preSearchIfNeeded(text);
+          searchContext = await preSearchIfNeeded(text);
           // Verifikasi fakta media (gambar + pertanyaan identifikasi):
           // deskripsi faktual -> entitas -> search web, supaya jawaban tidak
           // bersandar pada ingatan training yang bisa basi.

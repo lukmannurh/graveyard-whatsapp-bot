@@ -7,7 +7,9 @@
     "test": "node tests/run.js",
     "postinstall": "python3 scripts/pasang-ack-status.py && python3 scripts/pasang-ack-status-decrypt.py && python3 scripts/pasang-guard-stream.py && python3 scripts/pasang-observasi-status.py || node -e \"console.error('PERINGATAN: patch Baileys GAGAL. Churn 50 menit dan pesan tertahan akan kembali. Jalankan: python3 scripts/pasang-ack-status.py && python3 scripts/pasang-ack-status-decrypt.py && python3 scripts/pasang-guard-stream.py && python3 scripts/pasang-observasi-status.py'); process.exit(0)\"",
     "start": "node index.js",
-    "check": "node --check index.js"
+    "check": "node --check index.js",
+    "lint": "eslint index.js \"src/**/*.js\" \"src/**/*.cjs\" \"tests/**/*.cjs\" \"tests/**/*.js\" --quiet",
+    "test:murni": "node tests/run.js --murni"
   },
   "keywords": [
     "whatsapp",
