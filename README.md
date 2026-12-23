@@ -81,9 +81,11 @@ lokasi repo, jadi bukan jalur yang mematahkannya. Jalur yang wajar adalah WSL.
 
 ### 5. Docker
 
-Status: ada. `Dockerfile` dua target dan `docker-compose.yml`. Target
-`runtime` sekitar 330 MB dengan ffmpeg dan yt-dlp. Target `runtime-slim`
-sekitar 200 MB tanpa keduanya. Panduan: [docs/DOCKER.md](docs/DOCKER.md).
+Status: ada dan sudah diuji. `Dockerfile` dua target dan `docker-compose.yml`.
+Target `runtime` 547 MB dengan ffmpeg dan yt-dlp. Target `runtime-slim` 318 MB
+tanpa keduanya. Build, `--self-test`, uji murni 13/13, dan pencetakan kode
+pairing sudah dijalankan di dalam container. Panduan:
+[docs/DOCKER.md](docs/DOCKER.md).
 
 ### 6. Raspberry Pi atau mesin kecil
 
@@ -301,7 +303,7 @@ tanpa ffmpeg, dan itu bukan cacat kode.
 
 Supaya tidak ada klaim berlebih:
 
-- macOS, Windows asli, Docker, dan Raspberry Pi belum dicoba.
+- macOS, Windows asli, dan Raspberry Pi belum dicoba. Docker sudah dicoba di Linux x86_64.
 - Voice note masuk tidak dibaca sebagai perintah.
 - Dokumen, gambar, dan video sudah diuji lewat skrip, belum lewat kiriman nyata
   dalam jumlah banyak.

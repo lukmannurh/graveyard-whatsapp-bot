@@ -5,12 +5,18 @@ pemilik mesin di dalamnya. Semua path diatur lewat variabel lingkungan.
 
 ## Ukuran
 
-- `runtime` sekitar 330 MB. Semua fitur jalan: stiker, potong video, unduh.
-- `runtime-slim` sekitar 200 MB. Tanpa ffmpeg dan yt-dlp. Stiker dan unduhan
-  mati, sisanya jalan.
+Diukur dengan `docker images` pada build 23 Desember 2026:
 
-Nilai itu perkiraan. Ukuran sebenarnya dicetak oleh `docker images` setelah
-build.
+- `runtime` **547 MB**. Semua fitur jalan: stiker, potong video, unduh.
+- `runtime-slim` **318 MB**. Tanpa ffmpeg dan yt-dlp. Stiker, potong video,
+  dan `.dl` mati. Sisanya jalan.
+
+Rincian `runtime`: basis alpine 12 MB, paket apk 106 MB (node, python3,
+ffmpeg, yt-dlp, tzdata), `node_modules` 112 MB, sisanya kode dan lapisan
+image.
+
+Catatan jujur: 547 MB bukan image kecil. Batas bawahnya ditentukan ffmpeg.
+Pasang `runtime-slim` kalau mesin target sempit dan fitur media tidak dipakai.
 
 ## Mulai
 
@@ -18,26 +24,43 @@ build.
 cp .env.example .env      # isi ROUTER_API_KEY
 mkdir -p data auth-state
 docker compose up -d --build
-docker compose logs -f
+docker compose logs -f bot
 ```
 
-Login WhatsApp: lihat kode QR di log.
+## Login WhatsApp
+
+Bot mencetak **kode pairing**, bukan QR, bila tidak ada sesi tersimpan:
 
 ```bash
-docker compose logs -f bot | grep -A40 "QR"
+docker compose logs -f bot | grep -A4 "PAIRING CODE"
 ```
 
-## Volume
+Masukkan kode 8 huruf itu di WhatsApp: Perangkat tertaut → Tautkan dengan
+nomor telepon. Kode berlaku sekitar 60 detik. Kalau lewat, tunggu kode
+berikutnya di log.
+
+Sesi tersimpan di volume `auth-state`. Setelah berhasil, container berikutnya
+langsung tersambung tanpa kode.
+
+## Volume dan izin
 
 - `./data` — basis data pesan, antrian Drive, media.
-- `./auth-state` — sesi WhatsApp.
+- `./auth-state` — sesi WhatsApp, berkas mode 600.
 
-Keduanya milik host. Menghapus container tidak menghapus data. Mencadangkan
-cukup dengan menyalin dua folder itu.
+Proses di dalam container berjalan sebagai uid 1000. Direktori host harus
+dapat ditulis uid itu:
 
-Satu nomor WhatsApp hanya boleh punya satu sesi aktif. Jangan jalankan
-container dan pm2 dengan `auth-state` yang sama pada waktu bersamaan. Sesi
-lama akan terputus.
+```bash
+sudo chown -R 1000:1000 data auth-state
+```
+
+Kalau uid 1000 di host sudah dipakai pengguna lain, isi `user: "1000:1000"`
+di compose atau ganti `adduser -u` di Dockerfile.
+
+## Satu sesi, satu nomor
+
+Jangan jalankan container dan pm2 dengan `auth-state` yang sama pada waktu
+bersamaan. Sesi lama akan terputus, sesi baru menunggu kode pairing.
 
 ## Mode jaringan
 
@@ -54,9 +77,9 @@ ROUTER_ENDPOINT=http://192.0.2.10:20128/v1/chat/completions
 ## Perintah berguna
 
 ```bash
-docker compose ps                      # status dan health
-docker compose exec bot node index.js --self-test   # periksa path dan DB
-docker compose exec bot node tests/run.js --murni   # uji cepat di dalam image
+docker compose ps                                    # status dan health
+docker compose exec bot node index.js --self-test     # periksa path dan DB
+docker compose exec bot node tests/run.js --murni     # uji cepat di image
 docker compose restart bot
 docker compose down
 ```
@@ -75,5 +98,9 @@ Tidak ada langkah pasang Node, ffmpeg, atau python.
 - `network_mode: host` hanya untuk Linux. Docker Desktop versi baru mendukung
   mode ini, versi lama tidak.
 - Hermes CLI, kredensial Google, dan memori agen tidak ikut ke image. Fitur
-  yang membutuhkannya mati dengan rapi dan dicatat di log.
-- Pairing tetap butuh terminal untuk membaca QR.
+  yang membutuhkannya mati dengan rapi dan dicatat di log. `--self-test`
+  mencantumkan namanya di `missingOptional`.
+- Image `runtime` memakai ffmpeg 6.1.2 dan yt-dlp 2025.03.31 dari apk alpine.
+  Versi ini lebih tua dari rilis terbaru. Cukup untuk stiker dan unduhan
+  umum. Perbarui dengan `apk add -u yt-dlp` di Dockerfile bila situs target
+  menolak versi lama.

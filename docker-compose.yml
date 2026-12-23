@@ -8,6 +8,8 @@ services:
   bot:
     build:
       context: .
+      # Ganti ke runtime-slim bila ffmpeg dan yt-dlp tidak dipakai. Image
+      # turun dari 547 MB ke 318 MB, fitur stiker dan unduhan mati.
       target: runtime
     image: graveyard-whatsapp-bot:1.1
     container_name: wa-bridge
@@ -24,6 +26,8 @@ services:
       WA_AUTH_DIR: /auth
       WA_MEDIA_TMP: /tmp/wa-media
       LOG_LEVEL: ${LOG_LEVEL:-info}
+    # Proses di container berjalan sebagai uid 1000. Direktori host harus
+    # dapat ditulis uid itu: sudo chown -R 1000:1000 data auth-state
     volumes:
       - ./data:/data
       - ./auth-state:/auth
