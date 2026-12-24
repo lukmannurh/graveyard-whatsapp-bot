@@ -77,13 +77,26 @@ function reset() {
   stages.clear();
 }
 
-// Laporkan ke logger bila ada sampel. Timer unref: tidak menahan proses hidup.
+// Laporkan ke logger tiap interval: satu baris berisi tahap jalur pesan
+// (bila ada sampel), RSS, dan lag event loop. Lag p95 tinggi berarti ada
+// kerja sinkron yang memblokir socket WhatsApp.
+const { monitorEventLoopDelay } = require('perf_hooks');
+
 function startReporter(logger, intervalMs = 60000) {
   if (!ENABLED || !logger || typeof logger.info !== 'function') return null;
+  const lag = monitorEventLoopDelay({ resolution: 10 });
+  lag.enable();
+  const toMs = (ns) => Math.round(ns / 1e5) / 10;
   const timer = setInterval(() => {
     try {
       const snap = take();
-      if (Object.keys(snap).length) logger.info({ metrics: snap }, 'metrik jalur pesan');
+      const baris = {
+        rss_mb: Math.round(process.memoryUsage().rss / 1048576),
+        lag_ms: { p50: toMs(lag.percentile(50)), p95: toMs(lag.percentile(95)), max: toMs(lag.max) },
+      };
+      if (Object.keys(snap).length) baris.tahap = snap;
+      logger.info(baris, 'metrik jalur pesan');
+      lag.reset();
     } catch (_) {
       // Pengukuran tidak boleh menjatuhkan bot.
     }

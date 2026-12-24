@@ -65,6 +65,19 @@ eq('ring buffer dibatasi WINDOW', metrics.snapshot().uji_buffer.n, metrics.WINDO
     ok('timed meneruskan galat', melempar);
     ok('timed tetap mencatat saat galat', !!metrics.snapshot().uji_galat);
 
+    // ─── reporter ────────────────────────────────────────────────────────
+    metrics.reset();
+    const baris = [];
+    const rep = metrics.startReporter({ info: (obj, msg) => baris.push([obj, msg]) }, 30);
+    metrics.record('uji_report', 5);
+    await new Promise((r) => setTimeout(r, 90));
+    clearInterval(rep);
+    ok('reporter menulis baris', baris.length >= 1, `n=${baris.length}`);
+    const b = (baris[0] || [])[0] || {};
+    ok('baris memuat rss_mb', typeof b.rss_mb === 'number', `rss=${b.rss_mb}`);
+    ok('baris memuat lag_ms', !!b.lag_ms && typeof b.lag_ms.p95 === 'number');
+    ok('baris memuat tahap', !!(b.tahap && b.tahap.uji_report));
+
     // ─── proc-utils ──────────────────────────────────────────────────────
     // Stat tiruan: pid 4242, comm berisi spasi dan kurung (kasus paling sulit).
     // starttime = 10000 tick = 100 detik. Uptime 500 detik -> umur 400 detik.
