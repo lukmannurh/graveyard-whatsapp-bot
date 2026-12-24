@@ -148,8 +148,28 @@ muncul pesan itu, ada layanan lain yang bentrok; lihat `docker ps`.
 **Container sehat tetapi bot diam.** Periksa `ROUTER_ENDPOINT`. Juga cek bahwa
 `auth-state/` berasal dari nomor yang sama dan tidak dipakai proses lain.
 
-## Yang belum diuji
+## Uji yang sudah dijalankan
 
-Panduan ini disusun dari konfigurasi yang sudah jalan di Linux. Berkas
-`docker-compose.desktop.yml` belum dijalankan di macOS atau Windows sungguhan.
-Kalau ada langkah yang gagal di mesin kamu, kirim keluarannya.
+Jalur bridge diuji di Linux sebagai tiruan Docker Desktop, memakai skrip
+`scripts/uji-desktop-linux.sh`. Hasil nyata:
+
+- Panggilan model dari container ke router di jaringan bridge: `http=200`,
+  balasan sesuai.
+- `node index.js --self-test` di jaringan bridge: `ok:true`.
+- Router di loopback mesin induk tidak terjangkau dari container, sesuai dugaan.
+
+Yang masih belum tersentuh: lapisan Docker Desktop sendiri di macOS dan Windows,
+yaitu virtiofs untuk izin berkas, DNS WSL2, dan proksi `host.docker.internal`
+milik Docker Desktop. Itu hanya bisa diuji di mesin aslinya.
+
+## Catatan firewall Linux
+
+Di Linux, container pada jaringan bridge yang menghubungi layanan di loopback
+mesin induk diblokir ufw (kebijakan bawaan: tolak masuk, tolak routed). Gejala:
+permintaan model berhenti sampai waktu habis. Dua jalan keluar:
+
+- Izinkan subnet Docker ke port router saja:
+  `sudo ufw allow from 172.18.0.0/16 to any port 20128 proto tcp`
+- Pakai `network_mode: host` (khusus Linux) seperti `docker-compose.yml`.
+
+Docker Desktop tidak kena masalah ini karena permintaan lewat proksi di dalam VM.
