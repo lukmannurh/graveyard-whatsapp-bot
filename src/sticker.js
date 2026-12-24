@@ -504,6 +504,7 @@ function stickerPayload(result) {
 }
 
 module.exports = {
+  MAX_INPUT_BYTES,
   makeSticker,
   imageToSticker,
   imageToStickerScaled,

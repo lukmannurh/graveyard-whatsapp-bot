@@ -35,7 +35,8 @@ const {
 } = require('@whiskeysockets/baileys');
 const path = require('path');
 const fs = require('fs');
-const { execFile, execSync } = require('child_process');
+const { execFile } = require('child_process');
+const execFileAsync = require('util').promisify(execFile);
 const { extractUrls, findUrlInRows, buildLinkContext } = require('./src/link-utils')
 const { tryHandleMenuDownloadCommand } = require('./src/menu-download-handler');;
 const { tryHandleSplitCommand } = require('./src/split-handler');
@@ -161,6 +162,8 @@ const {
   AI_MAX_TOKENS_DEFAULT, TELEGRAM_TOKEN,
 } = require('./src/config');
 const logger = require('./src/logger');
+const metrics = require('./src/metrics');
+const { procAgeSeconds } = require('./src/proc-utils');
 const paths = require('./src/paths');
 const {
   db, insertMsg, markDeleted, getMsg, upsertContact, getContact, getAllContacts,
@@ -1251,26 +1254,38 @@ const { runDeterministicChain } = require('./src/deterministic-chain');
 const hermesChildren = new Set();
 
 function startHermesJanitor() {
+  let sedangJalan = false;
   const timer = setInterval(() => {
-    try {
-      const out = execSync(`pgrep -af 'hermes chat -q' || true`, { encoding: 'utf8', timeout: 8000 });
-      for (const line of out.split('\n').filter(Boolean)) {
-        const pid = parseInt(line, 10);
-        if (!pid || hermesChildren.has(pid) || pid === process.pid) continue;
-        let cmd = '';
-        try { cmd = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').replace(/\0/g, ' ').trim(); } catch (_) { continue; }
-        // hanya proses python/hermes, bukan wrapper bash dari tool lain
-        if (!/(python|hermes)/i.test(cmd.split(' ')[0] || '')) continue;
-        let age = 0;
-        try { age = parseInt(execSync(`ps -o etimes= -p ${pid}`, { encoding: 'utf8', timeout: 4000 }).trim(), 10) || 0; } catch (_) { continue; }
-        if (age > Math.ceil(HERMES_TIMEOUT_MS / 1000) + 60) {
-          try {
-            process.kill(pid, 'SIGKILL');
-            logger.warn({ pid, ageSec: age }, 'Orphan Hermes child killed (leaked past timeout)');
-          } catch (_) { /* sudah mati */ }
+    // Satu putaran pada satu waktu. Tanpa penjaga ini, pgrep yang lambat bisa
+    // menumpuk putaran berikutnya.
+    if (sedangJalan) return;
+    sedangJalan = true;
+    (async () => {
+      try {
+        // execFile asinkron: event loop tidak berhenti seperti execSync.
+        const { stdout } = await execFileAsync('pgrep', ['-af', 'hermes chat -q'], { timeout: 8000 })
+          .catch(() => ({ stdout: '' }));
+        for (const line of String(stdout || '').split('\n').filter(Boolean)) {
+          const pid = parseInt(line, 10);
+          if (!pid || hermesChildren.has(pid) || pid === process.pid) continue;
+          let cmd = '';
+          try { cmd = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').replace(/\0/g, ' ').trim(); } catch (_) { continue; }
+          // hanya proses python/hermes, bukan wrapper bash dari tool lain
+          if (!/(python|hermes)/i.test(cmd.split(' ')[0] || '')) continue;
+          // Umur dari /proc/<pid>/stat: tidak perlu spawn `ps` per PID.
+          const age = procAgeSeconds(pid);
+          if (age === null) continue;
+          if (age > Math.ceil(HERMES_TIMEOUT_MS / 1000) + 60) {
+            try {
+              process.kill(pid, 'SIGKILL');
+              logger.warn({ pid, ageSec: Math.round(age) }, 'Orphan Hermes child killed (leaked past timeout)');
+            } catch (_) { /* sudah mati */ }
+          }
         }
+      } catch (_) { /* pgrep kosong / tidak tersedia */ } finally {
+        sedangJalan = false;
       }
-    } catch (_) { /* pgrep kosong / tidak tersedia */ }
+    })();
   }, 60000);
   timer.unref();
 }
@@ -1414,7 +1429,13 @@ function runHermesAgent(prompt, imagePath, session = HERMES_WA_SESSION_NAME) {
     return Promise.resolve(null);
   }
   hermesPending += 1;
-  const task = hermesQueue.then(() => runHermesWithRetry(prompt, imagePath, session));
+  const masukAntrean = metrics.nowMs();
+  const task = hermesQueue.then(() => {
+    // Waktu tunggu di antrean dipisah dari waktu kerja Hermes. Kalau p95 tunggu
+    // tinggi, penyebabnya serialisasi, bukan model.
+    metrics.record('hermes_tunggu_antrean_ms', metrics.nowMs() - masukAntrean);
+    return metrics.timed('hermes_jalan_ms', () => runHermesWithRetry(prompt, imagePath, session));
+  });
   hermesQueue = task.then(() => {}, () => {});
   return task.finally(() => { hermesPending -= 1; });
 }
@@ -2941,7 +2962,7 @@ async function startSock() {
   sock.ev.on('messages.upsert', async ({ messages, type }) => {
     for (const msg of messages) {
       try {
-        await handleMessage(sock, msg, type);
+        await metrics.timed('pesan_total_ms', () => handleMessage(sock, msg, type));
       } catch (err) {
         logger.error({ err, messageId: msg.key?.id }, 'Error handling message');
       }
@@ -4490,6 +4511,7 @@ async function main() {
       logger.warn({ err: err && err.message }, 'Proses antrian GDrive saat start gagal');
     });
   }
+  metrics.startReporter(logger);
   startHermesJanitor();
   await startSock();
 }

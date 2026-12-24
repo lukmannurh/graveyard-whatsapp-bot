@@ -6,7 +6,7 @@
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
-const { makeSticker, MAX_ANIM_BYTES } = require('../src/sticker');
+const { makeSticker, MAX_ANIM_BYTES, MAX_INPUT_BYTES } = require('../src/sticker');
 
 const TMP = '/tmp/sticker-limit';
 fs.mkdirSync(TMP, { recursive: true });
@@ -31,11 +31,19 @@ function buildCases() {
 
   const mediaDir = '/home/agentuser/wa-data/media';
   if (fs.existsSync(mediaDir)) {
+    // Hanya berkas di bawah batas masukan. Berkas lebih besar menguji jalur
+    // penolakan, bukan jalur kompresi, dan membuat uji gagal karena isi folder
+    // berubah — bukan karena kode rusak.
     const real = fs.readdirSync(mediaDir)
       .filter((f) => /\.(mp4|mov)$/i.test(f))
       .map((f) => path.join(mediaDir, f))
+      .filter((f) => {
+        try { return fs.statSync(f).size <= MAX_INPUT_BYTES; } catch (_) { return false; }
+      })
       .sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0];
     if (real) out.push([`nyata ${path.basename(real).slice(0, 42)}`, real]);
+    else console.log('LEWAT video nyata: tidak ada berkas <= ' +
+      `${Math.round(MAX_INPUT_BYTES / 1048576)} MB di ${mediaDir}`);
   }
   return out;
 }
