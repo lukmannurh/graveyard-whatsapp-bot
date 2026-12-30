@@ -252,7 +252,7 @@ npm test                       # full suite
 npm run test:murni             # without ffmpeg, sharp, python
 node tests/run.js crop         # files whose name contains "crop"
 node index.js --self-test      # paths, database, modules; safe to repeat
-npm run lint                   # ESLint
+npm run lint                   # ESLint 9, fetched by npx; no dev install needed
 ```
 
 Current result on this machine: 25 files, all passing. The pure subset runs without ffmpeg and without network. Tests that call ffmpeg or the network fail on a machine without those tools; that is an environment fault, not a code defect.
