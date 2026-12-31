@@ -12,6 +12,18 @@ updates:
       npm:
         patterns:
           - "*"
+        update-types:
+          - "minor"
+          - "patch"
+    ignore:
+      # Baileys 7.3.x menuntut better-sqlite3 ^11 || ^12.11.1; proyek memakai ^13.2.0.
+      - dependency-name: "@whiskeysockets/baileys"
+        update-types:
+          - "version-update:semver-major"
+      # Baileys 7.0.0-rc14 menuntut peer link-preview-js ^3.0.0.
+      - dependency-name: "link-preview-js"
+        update-types:
+          - "version-update:semver-major"
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
