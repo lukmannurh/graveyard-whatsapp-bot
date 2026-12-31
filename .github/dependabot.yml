@@ -9,15 +9,14 @@ updates:
       timezone: "Asia/Jakarta"
     open-pull-requests-limit: 5
     groups:
-      npm:
+      npm-minor-patch:
         patterns:
           - "*"
         update-types:
           - "minor"
           - "patch"
     ignore:
-      # Empat skrip di scripts/ menambal struktur lib/ Baileys 7.0.0-rc14.
-      # Uji 31 Des: pada Baileys 7.3.1 tiga skrip gagal (blok asli tidak ditemukan).
+      # Empat skrip di scripts/ menambal lib/ Baileys 7.0.0-rc14; 7.3.1 mematahkannya.
       - dependency-name: "@whiskeysockets/baileys"
       # Baileys 7.0.0-rc14 menuntut peer link-preview-js ^3.0.0.
       - dependency-name: "link-preview-js"
@@ -32,6 +31,9 @@ updates:
       timezone: "Asia/Jakarta"
     open-pull-requests-limit: 5
     groups:
-      actions:
+      actions-minor-patch:
         patterns:
           - "*"
+        update-types:
+          - "minor"
+          - "patch"
