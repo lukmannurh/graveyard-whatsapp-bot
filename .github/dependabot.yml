@@ -5,6 +5,8 @@ updates:
     schedule:
       interval: "weekly"
       day: "monday"
+      time: "03:00"
+      timezone: "Asia/Jakarta"
     open-pull-requests-limit: 5
     groups:
       npm-minor-patch:
@@ -16,4 +18,6 @@ updates:
     schedule:
       interval: "weekly"
       day: "monday"
+      time: "03:00"
+      timezone: "Asia/Jakarta"
     open-pull-requests-limit: 5
